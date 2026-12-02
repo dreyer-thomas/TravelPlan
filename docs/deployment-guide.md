@@ -193,6 +193,10 @@ restored — see [`deploy/README.md`](../deploy/README.md).
 2026-08-15. A change to one must be made to the other, and a drifted copy is worse than none because
 it reads as authoritative. Compare them with `sha256sum` before trusting either.
 
+Story 8.11 (2026-12-02) changed the repository copy first (the non-interactive build in step 8). Step 8
+describes the server only once that copy has been installed to `/usr/local/bin` from `origin/main`,
+before the deploy that ships it; the commands are in [`deploy/README.md`](../deploy/README.md).
+
 What it does, in order:
 
 1. Refuses to run if `$REPO_DIR` has uncommitted changes — someone edited on the server and
@@ -205,7 +209,15 @@ What it does, in order:
 6. Runs `npm ci` **only if the lockfile hash changed**.
 7. `npx prisma migrate deploy` — so migrations *are* applied automatically, contrary to what the
    repository alone would suggest.
-8. `npm run build`, clears the trap, starts the service, sleeps 5s and checks `systemctl is-active`.
+8. `CI=1 npm run build </dev/null`, clears the trap, starts the service, sleeps 5s and checks
+   `systemctl is-active`. The build **never prompts**: `CI=1` turns off Next's interactive
+   "security version upgrade available" menu, which on 2026-12-02 held the build with the service
+   stopped, and stdin from `/dev/null` keeps any future prompt from waiting for a key (Story 8.11).
+   With `CI` set, Next logs `No build cache found` because `.next` was just removed; that is expected.
+
+An upgrade that `next build` offers is done **in the repository, as a story**, never on the server:
+accepting it there would edit `package.json` and the lockfile in `$REPO_DIR`, and the next deploy
+would refuse at its dirty-tree check.
 
 The shape is sound — the pre-flight dirty-tree check, the `ERR` trap and the backup are all doing real
 work. Three defects, all recorded:

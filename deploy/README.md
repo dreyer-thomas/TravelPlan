@@ -27,6 +27,18 @@ sha256sum deploy/deploy-travelplan.sh
 The version committed here was taken verbatim from the server on **2026-08-15**, after the `DW-332`
 fix. It is what runs, not what we wish ran — see below for the difference.
 
+**Exception, 2026-12-02 (Story 8.11):** the build line was changed **here first**
+(`CI=1 npm run build </dev/null`, so `next build` can never hold the deploy at an interactive prompt
+with the service stopped). Until the server's copy is replaced from `origin/main` and the two
+`sha256sum`s match, the repository copy is ahead of what runs. Install it before the deploy that
+ships it — the script does its own `git pull`, so the new copy has to come from `origin/main`:
+
+```sh
+git -C /home/app/apps/TravelPlan fetch origin
+git -C /home/app/apps/TravelPlan show origin/main:deploy/deploy-travelplan.sh | sudo tee /usr/local/bin/deploy-travelplan.sh >/dev/null
+sudo chmod 755 /usr/local/bin/deploy-travelplan.sh
+```
+
 ## Why this is here at all
 
 `DW-332`: the script backed up `prisma/dev.db` while the service reads `prisma/prod.db`. `dev.db` was

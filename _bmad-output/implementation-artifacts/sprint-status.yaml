@@ -1,5 +1,9 @@
 # generated: 2026-03-01 13:08:00 CET
-# last_updated: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip code-reviewed via bmad-code-review, review -> done. 10 patches applied incl. Tommy's ruling: untitled bucket-list entries numbered among all parked activities; DW-456/457 deferred.)
+# last_updated: 2026-12-02 (8-11-december-security-updates code review via bmad-code-review, review -> done. 1 decision (effect override keyed to @prisma/config@7.10.1, lockfile identical, audit clean), 2 patches (deploy README/guide: repo copy leads until installed; AC7 failure note), 1 defer (DW-458 Next strips handler Content-Length), 17 dismissed. AC7 production deploy still Tommy's: install the new deploy script from origin/main FIRST.)
+# previously: 2026-12-02 (8-11-december-security-updates implemented via bmad-dev-story, in-progress -> review. next/eslint-config-next 16.4.6 (no 16.5.0 needed), zod ^4.6.6 -> 4.6.7, cross-spawn 7.1.2 in range, effect 3.22.6 via scoped override (Prisma generate/validate/migrate deploy of 8 migrations on a clone all pass; no allowlist entry); deploy build CI=1 </dev/null; audit 6 -> 0; 4542 tests, lint 0/80, build + browser pass green. Note for review: Next 16.4.5+ strips handler Content-Length on full 200 responses.)
+# previously: 2026-12-02 (8-11-december-security-updates backlog -> ready-for-dev via bmad-create-story: next/eslint-config-next 16.4.6 exact (all 7 next advisories are <=16.4.4), zod 4.6.7 and cross-spawn 7.1.2 in range, effect via scoped override @prisma/config -> 3.22.6 with the dated allowlist fallback, CI=1 + </dev/null on the build line only; server's /usr/local/bin copy of the deploy script must be installed before this deploy; 2 questions with defaults: agentUpgrade:false in next.config.ts (no), zod floor ^4.6.6 (yes))
+# previously: 2026-12-02 (correct-course 'December Security Updates' approved by Tommy: 8-11-december-security-updates added as backlog; audit:check red with 10 production findings (next, zod, cross-spawn, effect) and next build's interactive upgrade prompt blocked the deploy; see planning-artifacts/sprint-change-proposal-2026-12-02-security-updates.md)
+# previously: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip code-reviewed via bmad-code-review, review -> done. 10 patches applied incl. Tommy's ruling: untitled bucket-list entries numbered among all parked activities; DW-456/457 deferred.)
 # previously: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip implemented via bmad-dev-story, in-progress -> review. In-house createZipStream, containment shared with the day packet, viewer gets the ZIP-only controls card; DW-454/455 logged.)
 # previously: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip CONTEXTED via bmad-create-story, backlog -> ready-for-dev. Corrections to the proposal: reuse the in-house createZipStream (no archiver dependency); ZIP64 format ceiling refused up front as 413 archive_too_large; trip controls card must render for viewers (gated on canTripAccessRoleRead, roleless still none, DW-243); missing/escaped files found in a pre-pass before streaming.)
 # previously: 2026-12-02 (correct-course 'Trip Documents ZIP' approved by Tommy: 9-4-every-document-of-the-trip-in-one-zip added as backlog; FR61 added; see planning-artifacts/sprint-change-proposal-2026-12-02-trip-documents-zip.md)
@@ -369,6 +373,7 @@ development_status:
   8-8-password-reset-emails-that-arrive: done
   8-9-security-updates-for-next-prisma-and-tiptap: done
   8-10-alle-flexibel-machen-goes-away: done
+  8-11-december-security-updates: done
   epic-8-retrospective: optional
 
   epic-9: in-progress

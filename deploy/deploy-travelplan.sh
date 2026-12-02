@@ -83,8 +83,24 @@ npx prisma migrate deploy
 echo "==> Removing previous build output"
 rm -rf .next
 
+# Der Build laeuft NICHT interaktiv, und das ist kein Detail. Am 2026-12-02 hielt
+# `next build` hier mit einem Menue an ("Installed Next.js version ... is affected
+# by a known security vulnerability ... Upgrade now / Skip / Skip until next
+# version") - bei GESTOPPTEM Dienst. TravelPlan war offline, bis jemand eine Taste
+# drueckte. Next zeigt das Menue nur, wenn `canPromptForUpgrade()`
+# (next/dist/esm/lib/upgrade/nudge.js) wahr ist: kein CI, stdin UND stdout sind
+# TTYs, TERM ist nicht `dumb`. Zwei Riegel, weil einer reicht, bis Next einen
+# neuen Prompt einfuehrt: `CI=1` schaltet das Menue ab, `</dev/null` macht stdin
+# zu einem Nicht-TTY, falls ein kuenftiger Prompt `CI` ignoriert. "Upgrade now"
+# haette ausserdem `package.json` und die Lock-Datei AUF DEM SERVER geaendert -
+# der naechste Deploy waere an der Dirty-Tree-Pruefung oben gescheitert. Ein
+# Upgrade, das `next build` anbietet, wird im Repo als Story gemacht, nie hier.
+# `CI=1` gilt nur fuer den Build, nicht fuer `npm ci` oder die Migrationen.
+# Erwartete Nebenwirkung: mit CI meldet Next "No build cache found. Please
+# configure build caching ..." - harmlos, weil `.next` oben absichtlich geloescht
+# wird; eine Logzeile, kein Prompt.
 echo "==> Building app"
-npm run build
+CI=1 npm run build </dev/null
 
 # --- Ab hier darf der normale Start laufen ----------------------------------
 trap - ERR

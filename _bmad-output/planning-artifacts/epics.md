@@ -3696,6 +3696,54 @@ So that the menu only offers what I still use.
 
 **Out of scope:** anything else in the day menu; FR42/FR43/FR46 behaviour.
 
+### Story 8.11: December Security Updates
+
+As the operator of TravelPlan,
+I want the production dependencies updated past every advisory published since Story 8.9, and a deploy that never waits for a keypress,
+So that the app is not running known-vulnerable code, the `audit:check` gate on `main` is green again, and the service is never left offline by an interactive prompt.
+
+**FRs covered:** None (security maintenance; NFR2/NFR3 hygiene)
+
+**Depends on:** nothing. Story 9.4 is committed and deployed. **Origin:** Tommy with John (PM), 2026-12-02, after `npm run audit:check` was found red with 10 production findings and `next build` blocked the production deploy at an interactive upgrade menu. See `sprint-change-proposal-2026-12-02-security-updates.md`.
+
+**Context:** On 2026-12-02 at `566fc76`, `npm audit --omit=dev` reports `next@16.4.2` (8 moderate advisories, fixed after 16.4.4), `zod@4.4.3` (high, GHSA-mrhx-c7xc-m3w5, fixed in 4.6.6), `cross-spawn@7.0.6` (critical but Windows-only, GHSA-ghv9-86vm-4v8m, via `prisma` → `@prisma/dev` → `foreground-child`, fixed in 7.1.x) and `effect@3.20.0` (high, GHSA-7589-6fvf-x4pw, via `prisma` → `@prisma/config`, which pins `effect` exactly; fixed in 3.22.1+). `prisma@7.10.1` is the newest stable 7.x; 8.x is a release candidate and out of scope. `npm audit fix --force` proposes `prisma@6.12.0`, a downgrade, which is not acceptable. The server is Linux, so the cross-spawn issue does not apply there, but the gate counts it. Separately, `next build` shows an interactive "security version upgrade available" menu when stdin and stdout are TTYs and `CI` is unset (`next/dist/esm/lib/upgrade/nudge.js:297`). In `deploy-travelplan.sh` the build runs while the service is stopped, so the menu kept production offline until Tommy pressed a key.
+
+**Acceptance Criteria:**
+
+**Given** the dependency tree after the update
+**When** `npm run audit:check` runs
+**Then** it passes with **zero** unsuppressed production findings
+**And** `npm audit signatures` passes
+**And** `audit-allowlist.json` gains at most one entry, and only under the `effect` fallback below
+
+**Given** `next` and `eslint-config-next`
+**Then** both move together to the same exact version, the lowest that clears every `next` advisory: `16.4.6` if that suffices, otherwise `16.5.0`, and stay exact-pinned
+**And** the Completion Notes name the version and which advisory, if any, forced the minor bump
+
+**Given** `zod` and `cross-spawn`
+**Then** they resolve to at least `4.6.6` and `7.1.0` respectively by refreshing the lockfile within the declared ranges, with no `overrides` entry unless that is not enough (and then with the reason in the Completion Notes)
+
+**Given** `effect`, which `@prisma/config@7.10.1` pins at exactly `3.20.0`
+**Then** a scoped `overrides` entry lifts it to the lowest fixed 3.x that works (at least `3.22.1`)
+**And** `prisma generate` runs, the generated client is regenerated and committed unchanged in behaviour, `prisma migrate deploy` succeeds against a scratch copy of the database, `npm run check:migrations` passes, and no new migration is created
+**But** if Prisma fails under the override, the override is dropped and GHSA-7589-6fvf-x4pw goes into `audit-allowlist.json` with the reason (Prisma's build-time config loader, never fed request data) and an expiry of `2027-03-01`
+
+**Given** the production deploy script
+**When** it builds the app
+**Then** the build runs with `CI=1` and stdin from `/dev/null`, so no Next.js prompt can wait for input while the service is stopped
+**And** a comment in the script says why, in the style of the existing comments
+**And** `docs/deployment-guide.md` notes that the deploy never prompts, and that an upgrade offered by `next build` is done in the repo as a story, never on the server
+
+**Given** the full verification
+**Then** `npm test`, `npm run typecheck`, `npm run lint` (no new errors) and `npm run build` pass
+**And** the app runs under `next start` and the main flows work in a browser: sign-in, trip overview, day view with images, rich-text editing and saving a note, the print sheet, uploading and viewing a photo, the day document packet, the trip documents ZIP (9.4), and the password-reset request
+
+**Given** the production server
+**When** Tommy deploys the story with the deploy script (which runs `npm ci` because the lockfile changed, then `prisma migrate deploy` and the build)
+**Then** the build shows no interactive prompt, the service is active, the session-gate check passes, a signed-in page answers 200 through the public hostname, `/uploads/…` still answers 401 to an anonymous request, and the journal shows no new errors
+
+**Out of scope:** major-version upgrades not required by an advisory (MUI 9, Prisma 8, ESLint 10, TypeScript 7, `@anthropic-ai/sdk` 1.x, `better-sqlite3` 13, `dotenv` 18); dev-only findings (the gate is `--omit=dev`; the `vitest` 3 → 5 migration is a separate backlog item); dependency-update automation (Dependabot/Renovate); replacing `pdf-lib`.
+
 ## Epic 9: Travel Documents
 
 Users can keep tickets and booking confirmations as the original files on the stay or activity they belong to, see and open them from the day timeline, and take them offline as one PDF per day or as a ZIP of all the trip's original files.

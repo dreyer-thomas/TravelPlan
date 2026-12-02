@@ -4486,3 +4486,13 @@ severity: low
 summary: Both checks use `> 0xffff`, so 65,535 entries pass; some readers treat 0xFFFF in the end record as "look for ZIP64" and fail. Pre-existing writer boundary; `>=` in both places would close it.
 evidence: Unreachable in practice (65k documents).
 status: open
+
+### DW-458: Next ≥16.4.5 strips the Content-Length our file routes set
+
+source_spec: `_bmad-output/implementation-artifacts/8-11-december-security-updates.md`
+origin: bmad-code-review of 8-11, 2026-12-02
+location: `travelplan/src/app/uploads/[...path]/route.ts` (`streamFile`, comment near line 235), `travelplan/src/app/f/[fileId]/route.ts`; upstream `next/dist/server/send-response.js` (`FORBIDDEN_HEADERS`)
+severity: low
+summary: Since the GHSA-pc58-hwjq-p385 fix (16.4.5), `sendResponse` drops `content-length`, `content-encoding` and `transfer-encoding` from every app-route response. Full photo/document/ZIP/packet downloads go out chunked with no announced size (no progress total in the browser); 16.4.6 also gzips compressible handler responses (JSON). The route comment that reasons about a "committed" `Content-Length` (DW-225, DW-426 build on it) now describes a header Next removes. Truncation is still visible to clients because a destroyed chunked stream ends without its terminator. Handler unit tests call the route directly and still see the header, so they cannot catch this.
+evidence: Measured under `next start` in 8.11's browser pass (full 200 chunked without our length; a ranged 206 still carried `content-length: 100`). Options when it matters: update the comment only; or set the length at the Nginx layer / accept chunked. No functional break seen.
+status: open
