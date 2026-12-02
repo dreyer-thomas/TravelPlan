@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TripTimeline from "@/components/features/trips/TripTimeline";
@@ -141,6 +141,11 @@ const EXPORT_FILENAME = "trip-owner-trip-2026-08-03.zip";
 // fallback, and the assertion that it is still wired is the only thing standing between a changed
 // header name and every archive landing on disk under an object-URL uuid.
 const EXPORT_FILENAME_FALLBACK = "trip-backup.zip";
+// Story 9.4. The documents ZIP's label and the two refusal sentences it maps its codes to.
+const DOCUMENTS_ZIP_LABEL = "All documents (ZIP)";
+const DOCUMENTS_ZIP_EMPTY = "This trip has no documents yet.";
+const DOCUMENTS_ZIP_TOO_LARGE = "This trip has too many documents for one ZIP file.";
+const DOCUMENTS_ZIP_DISPOSITION = `attachment; filename="m-nchen-documents.zip"; filename*=UTF-8''M%C3%BCnchen%20%E2%80%93%20Documents.zip`;
 
 /**
  * jsdom implements neither `URL.createObjectURL` nor `URL.revokeObjectURL`, and the export button's
@@ -255,7 +260,11 @@ describe("TripTimeline role gating", () => {
     withoutFilename?: boolean;
   };
 
-  const stubDetailFetch = (body: ReturnType<typeof buildDetailResponse>, exportResponse?: ExportStub) => {
+  const stubDetailFetch = (
+    body: ReturnType<typeof buildDetailResponse>,
+    exportResponse?: ExportStub,
+    archiveResponse?: ExportStub,
+  ) => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -293,6 +302,28 @@ describe("TripTimeline role gating", () => {
         };
       }
 
+      if (archiveResponse && url.endsWith("/api/trips/trip-1/documents/archive") && method === "GET") {
+        await archiveResponse.gate;
+        if (archiveResponse.throws) {
+          throw new TypeError("Failed to fetch");
+        }
+        return {
+          ok: archiveResponse.ok,
+          status: archiveResponse.status,
+          headers: {
+            get: (name: string) =>
+              name.toLowerCase() === "content-disposition" && !archiveResponse.withoutFilename
+                ? DOCUMENTS_ZIP_DISPOSITION
+                : null,
+          },
+          blob: async () => new Blob(["PK"], { type: "application/zip" }),
+          json: async () => ({
+            data: null,
+            error: { code: archiveResponse.errorCode ?? "no_documents", message: "refused" },
+          }),
+        };
+      }
+
       throw new Error(`Unhandled fetch ${method} ${url}`);
     }) as unknown as typeof fetch;
 
@@ -322,6 +353,8 @@ describe("TripTimeline role gating", () => {
     expect(screen.queryByRole("button", { name: IMPORT_LABEL })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: EXPORT_LABEL })).not.toBeInTheDocument();
     expect(screen.queryByTestId("bucket-list-panel")).not.toBeInTheDocument();
+    // Story 9.4: the documents ZIP is a read action, so a viewer gets it.
+    expect(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL })).toBeInTheDocument();
 
     // A viewer still gets the read-only overview itself.
     expect(screen.getByRole("heading", { name: "Viewer Trip", level: 4 })).toBeInTheDocument();
@@ -426,6 +459,8 @@ describe("TripTimeline role gating", () => {
     expect(screen.queryByRole("button", { name: "Delete trip" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: EXPORT_LABEL })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_LABEL })).not.toBeInTheDocument();
+    // Story 9.4: the ZIP button is gated on the read predicate, which an absent role does not pass either.
+    expect(screen.queryByRole("button", { name: DOCUMENTS_ZIP_LABEL })).not.toBeInTheDocument();
     expect(controlsCards()).toHaveLength(0);
     // `canEditPlanning`'s own reader on this screen: the bucket list is contributor-and-up.
     expect(screen.queryByTestId("bucket-list-panel")).not.toBeInTheDocument();
@@ -481,6 +516,8 @@ describe("TripTimeline role gating", () => {
     expect(screen.getByRole("button", { name: EXPORT_LABEL })).toBeInTheDocument();
     expect(screen.getByTestId("bucket-list-panel")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: IMPORT_LABEL })).not.toBeInTheDocument();
+    // Story 9.4.
+    expect(within(screen.getByTestId("trip-controls-card")).getByRole("button", { name: DOCUMENTS_ZIP_LABEL })).toBeInTheDocument();
 
     vi.unstubAllGlobals();
   });
@@ -510,6 +547,13 @@ describe("TripTimeline role gating", () => {
     // The same outlined treatment as its two siblings, carried by the class MUI puts on `variant`.
     expect(within(card).getByRole("button", { name: EXPORT_LABEL }).className).toMatch(/MuiButton-outlined/);
     expect(screen.queryByRole("button", { name: IMPORT_LABEL })).not.toBeInTheDocument();
+    // Story 9.4: the documents ZIP joins the same row, after Export, with the same outlined treatment.
+    const zipButton = within(card).getByRole("button", { name: DOCUMENTS_ZIP_LABEL });
+    expect(zipButton.className).toMatch(/MuiButton-outlined/);
+    expect(
+      within(card).getByRole("button", { name: EXPORT_LABEL }).compareDocumentPosition(zipButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     vi.unstubAllGlobals();
   });
@@ -689,9 +733,10 @@ describe("TripTimeline role gating", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders no trip-controls card at all for a viewer (empty-card guard)", async () => {
-    // Task 5's edge case: with Export removed, a viewer would otherwise see an empty 18px-padded
-    // bordered card. The whole block is now guarded on `canEditPlanning || isOwner`.
+  it("gives a viewer a controls card holding only the documents ZIP (empty-card guard)", async () => {
+    // Story 7.8 Task 5's edge case, rewritten by Story 9.4 rather than deleted: the guard it protects
+    // still holds - a viewer never sees an empty 18px-padded bordered card - but since the documents ZIP
+    // is a read action the viewer's card is no longer empty. It holds exactly that one button.
     //
     // Pinned at the desktop width by Story 6.14: before that pin this case rode on jsdom's absent
     // `matchMedia` and so silently exercised only the phone mount point. The phone side has its own
@@ -705,10 +750,144 @@ describe("TripTimeline role gating", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
 
-    // Neither Edit nor Delete is rendered, and there is no empty container either.
+    expect(controlsCards()).toHaveLength(1);
+    const card = screen.getByTestId("trip-controls-card");
+    expect(within(card).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+      DOCUMENTS_ZIP_LABEL,
+    ]);
     expect(screen.queryByRole("button", { name: "Edit trip" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete trip" })).not.toBeInTheDocument();
-    expect(controlsCards()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: EXPORT_LABEL })).not.toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+  });
+
+  it("disables the documents ZIP while it downloads and does not send a second request", async () => {
+    // Story 9.4 AC1: spinner, `disabled`, `aria-busy`, the accessible name kept, and no double trigger.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const fetchMock = stubDetailFetch(
+      buildDetailResponse({ name: "Zip Viewer", accessRole: "viewer" }, { missingAccommodation: true, accommodation: null }),
+      undefined,
+      { ok: true, status: 200, gate },
+    );
+    const user = userEvent.setup();
+
+    renderWithProviders(<TripTimeline tripId="trip-1" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
+
+    await user.click(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL }));
+
+    const button = screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL });
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(within(button).getByRole("progressbar")).toBeInTheDocument();
+    // A second click on the disabled button reaches nothing.
+    await user.click(button).catch(() => {});
+    const archiveCalls = () =>
+      (fetchMock as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([url]) =>
+        String(url).endsWith("/documents/archive"),
+      );
+    expect(archiveCalls()).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/trips/trip-1/documents/archive",
+      expect.objectContaining({ method: "GET", credentials: "include", cache: "no-store" }),
+    );
+
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL })).toBeEnabled());
+    expect(archiveCalls()).toHaveLength(1);
+
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("refuses a second documents ZIP call made before React re-renders", async () => {
+    // Story 9.4 AC1, the re-entry guard on its own: both calls run against the same render, so the button
+    // is not yet `disabled` and the render's `isDownloadingDocuments` is still `false` for the second one.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const fetchMock = stubDetailFetch(
+      buildDetailResponse({ name: "Zip Viewer", accessRole: "viewer" }, { missingAccommodation: true, accommodation: null }),
+      undefined,
+      { ok: true, status: 200, gate },
+    );
+
+    renderWithProviders(<TripTimeline tripId="trip-1" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
+
+    const button = screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL });
+    const propsKey = Object.keys(button).find((key) => key.startsWith("__reactProps$"));
+    const onClick = (button as unknown as Record<string, { onClick: () => void }>)[propsKey!].onClick;
+    act(() => {
+      onClick();
+      onClick();
+    });
+
+    const archiveCalls = () =>
+      (fetchMock as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([url]) =>
+        String(url).endsWith("/documents/archive"),
+      );
+    expect(archiveCalls()).toHaveLength(1);
+
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL })).toBeEnabled());
+    expect(archiveCalls()).toHaveLength(1);
+
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("saves the documents ZIP under the UTF-8 name from filename*", async () => {
+    const clickedAnchors: HTMLAnchorElement[] = [];
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clickedAnchors.push(this);
+    });
+    const fetchMock = stubDetailFetch(
+      buildDetailResponse({ name: "München", accessRole: "contributor" }, { missingAccommodation: true, accommodation: null }),
+      undefined,
+      { ok: true, status: 200 },
+    );
+    const user = userEvent.setup();
+
+    renderWithProviders(<TripTimeline tripId="trip-1" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
+
+    await user.click(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL }));
+
+    await waitFor(() => expect(clickedAnchors).toHaveLength(1));
+    expect(clickedAnchors[0].download).toBe("München – Documents.zip");
+
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["no_documents", 404, DOCUMENTS_ZIP_EMPTY],
+    ["archive_too_large", 413, DOCUMENTS_ZIP_TOO_LARGE],
+  ])("tells the user why there is no ZIP (%s)", async (errorCode, status, sentence) => {
+    const fetchMock = stubDetailFetch(
+      buildDetailResponse({ name: "Zip Refused", accessRole: "owner" }, { missingAccommodation: true, accommodation: null }),
+      undefined,
+      { ok: false, status, errorCode },
+    );
+    const user = userEvent.setup();
+
+    renderWithProviders(<TripTimeline tripId="trip-1" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
+
+    await user.click(screen.getByRole("button", { name: DOCUMENTS_ZIP_LABEL }));
+
+    const card = screen.getByTestId("trip-controls-card");
+    await waitFor(() => expect(within(card).getByText(sentence)).toBeInTheDocument());
+    // Its own slot: the export's error sentence is not shown for a ZIP refusal.
+    expect(within(card).queryByText(EXPORT_ERROR)).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
   });
@@ -944,10 +1123,11 @@ describe("TripTimeline role gating", () => {
     expect(within(card).getByRole("button", { name: "Delete trip" })).toBeInTheDocument();
   });
 
-  it("renders no controls card for a viewer in the single-column layout either", async () => {
-    // Story 6.14 AC7. The guard travels with the element rather than sitting beside one of its two
-    // mount points, so moving the card must not open a width at which a viewer gets an empty
-    // bordered card - the defect Story 7.8 Task 5 fixed.
+  it("gives a viewer only the documents ZIP card in the single-column layout too", async () => {
+    // Story 6.14 AC7, rewritten by Story 9.4. The guard travels with the element rather than sitting
+    // beside one of its two mount points, so moving the card must not open a width at which a viewer
+    // gets an empty bordered card - the defect Story 7.8 Task 5 fixed. Since Story 9.4 the viewer's card
+    // is not empty: it holds the documents ZIP, and it mounts as the grid's third child like anyone's.
     setViewportWidth(PHONE_WIDTH);
     const fetchMock = stubDetailFetch(
       buildDetailResponse({ name: "Viewer Phone", accessRole: "viewer" }, { missingAccommodation: true, accommodation: null }),
@@ -957,12 +1137,15 @@ describe("TripTimeline role gating", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/trips/trip-1", expect.anything()));
 
-    expect(controlsCards()).toHaveLength(0);
+    expect(controlsCards()).toHaveLength(1);
+    const card = screen.getByTestId("trip-controls-card");
+    expect(within(card).getAllByRole("button")).toHaveLength(1);
+    expect(within(card).getByRole("button", { name: DOCUMENTS_ZIP_LABEL })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit trip" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete trip" })).not.toBeInTheDocument();
-    // The grid is back to its two columns, with nothing appended in the card's place.
     const grid = screen.getByTestId("trip-overview-grid");
-    expect(grid.children).toHaveLength(2);
+    expect(grid.children).toHaveLength(3);
+    expect(grid.lastElementChild).toBe(card);
   });
 
   it("lets the day column's padding set the controls card's width, with no constraint on the card", async () => {

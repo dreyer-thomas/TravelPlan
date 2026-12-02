@@ -206,6 +206,14 @@ const en: Dictionary = {
   // "Edit trip", "Delete trip"). Export opens no dialog, so it is a trigger.
   "trips.export.open": "Export backup",
   "trips.export.error": "Trip export failed. Please try again.",
+  "trips.documentsArchive.open": "All documents (ZIP)",
+  "trips.documentsArchive.empty": "This trip has no documents yet.",
+  "trips.documentsArchive.tooLarge": "This trip has too many documents for one ZIP file.",
+  "trips.documentsArchive.error": "The documents could not be downloaded. Please try again.",
+  "trips.documentsArchive.fileSuffix": "Documents",
+  "trips.documentsArchive.bucketFolder": "Bucket list",
+  "trips.documentsArchive.missingSuffix": "MISSING",
+  "trips.documentsArchive.missingBody": "\"{fileName}\" ({entry}) could not be included in this archive. The original is still attached in TravelPlan.",
   "trips.import.open": "Import backup",
   "trips.import.action": "Start import",
   // Story 6.25. The post-import footer's acknowledgement. It read `common.close` until the title-row

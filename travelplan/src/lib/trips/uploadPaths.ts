@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -348,4 +349,60 @@ export const resolveManagedItemMediaDir = ({
   const onDay = folder.length === tail.length + 2 && folder[0] === "days" && isSafeMediaSegment(folder[1]) && matchesTail(folder.slice(2));
   const parked = folder.length === tail.length + 1 && folder[0] === "parked" && matchesTail(folder.slice(1));
   return onDay || parked ? path.dirname(resolved) : null;
+};
+
+/**
+ * Which of the two containment layers refused a stored URL. Carried on the error so a caller can log the
+ * refusal in its own words (the day packet logs one line per layer) without re-deciding which layer it was.
+ */
+export class MediaContainmentError extends Error {
+  readonly layer: "lexical" | "symlink";
+
+  constructor(layer: "lexical" | "symlink", message: string) {
+    super(message);
+    this.name = "MediaContainmentError";
+    this.layer = layer;
+  }
+}
+
+/**
+ * The real path of a stored media URL, but only if it is inside **this trip's** upload directory
+ * (Story 9.2, extracted in Story 9.4).
+ *
+ * The day packet (`buildDayPacket`) and the trip documents archive both read document bytes straight off
+ * disk, so both need the same answer to "may this URL be read for this trip?". It lived inside the packet;
+ * it lives here now so there is one implementation and the two readers cannot drift apart.
+ *
+ * **Per trip, not per uploads root.** Both callers authorise per trip, so containment has to be per trip too,
+ * or a hand-corrupted `documentUrl` naming a sibling trip's file would be "contained" and still cross the
+ * boundary the access check drew. (The media serve route contains against the uploads root and keeps its own
+ * layers, because it authorises from the URL's own trip segment.)
+ *
+ * Two layers, in this order:
+ *
+ * 1. **Lexical.** The resolved path must start with the trip root plus a trailing separator. The separator is
+ *    what stops a sibling directory - `.../<id>-evil` - from passing a bare `startsWith`.
+ * 2. **Realpath.** `fs.readFile` follows symlinks, so a link planted inside the trip's directory would pass
+ *    layer 1 and hand back its target's bytes; `fs.realpath` resolves it first, and the result must be
+ *    inside the realpath'd root. The root is realpath'd as well as the file: on macOS `os.tmpdir()` is a
+ *    symlink into `/private`, which is exactly where the test suite's media root lives, so a realpath'd file
+ *    compared against a lexical root would reject perfectly valid paths.
+ *
+ * A file that is simply gone rejects with the `ENOENT` from `fs.realpath`, not with a containment error: the
+ * callers degrade both the same way, but only an escape is a security event.
+ */
+export const resolveContainedTripMediaPath = async (tripId: string, storedUrl: string): Promise<string> => {
+  const tripRoot = path.resolve(getTripUploadDir(tripId));
+  const tripRootReal = await fs.realpath(tripRoot).catch(() => tripRoot);
+
+  const requested = path.resolve(resolveStoredMediaPath(storedUrl));
+  if (!requested.startsWith(`${tripRoot}${path.sep}`)) {
+    throw new MediaContainmentError("lexical", "Document path escaped the trip upload root");
+  }
+
+  const real = await fs.realpath(requested);
+  if (!real.startsWith(`${tripRootReal}${path.sep}`)) {
+    throw new MediaContainmentError("symlink", "Document symlink target escaped the trip upload root");
+  }
+  return real;
 };

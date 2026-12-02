@@ -30,9 +30,9 @@ export type ZipEntry = {
 const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
-const LOCAL_FILE_HEADER_SIZE = 30;
-const CENTRAL_DIRECTORY_HEADER_SIZE = 46;
-const END_OF_CENTRAL_DIRECTORY_SIZE = 22;
+export const LOCAL_FILE_HEADER_SIZE = 30;
+export const CENTRAL_DIRECTORY_HEADER_SIZE = 46;
+export const END_OF_CENTRAL_DIRECTORY_SIZE = 22;
 
 const VERSION_MADE_BY = 20;
 const VERSION_NEEDED = 20;
@@ -41,8 +41,8 @@ const FLAG_UTF8_NAMES = 0x0800;
 const METHOD_STORE = 0;
 
 /** ZIP64 is out of scope; these are the limits the classic 32-bit record fields can express. */
-const MAX_UINT32 = 0xffffffff;
-const MAX_ENTRY_COUNT = 0xffff;
+export const MAX_UINT32 = 0xffffffff;
+export const MAX_ENTRY_COUNT = 0xffff;
 
 /** The DOS date field cannot express anything before 1980. */
 const DOS_EPOCH_YEAR = 1980;

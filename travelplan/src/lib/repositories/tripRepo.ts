@@ -1935,6 +1935,107 @@ const toExportTransportType = (value: TravelTransportType): TransportTypeInput =
   }
 };
 
+/** One document as the trip documents archive needs it (Story 9.4): where it is, what it is called, its order. */
+export type TripDocumentsArchiveDocument = {
+  documentUrl: string;
+  fileName: string;
+  sortOrder: number;
+  createdAt: Date;
+};
+
+export type TripDocumentsArchiveActivity = {
+  id: string;
+  title: string | null;
+  fromTime: string | null;
+  contentJson: string;
+  sortOrder: number;
+  createdAt: Date;
+  documents: TripDocumentsArchiveDocument[];
+};
+
+export type TripDocumentsArchiveSource = {
+  trip: { id: string; name: string; updatedAt: Date };
+  /** Every day of the trip, by `dayIndex`, with all its activities in no particular order (the builder sorts them). */
+  days: Array<{
+    id: string;
+    date: Date;
+    dayIndex: number;
+    accommodation: { id: string; name: string; checkInTime: string | null; documents: TripDocumentsArchiveDocument[] } | null;
+    dayPlanItems: TripDocumentsArchiveActivity[];
+  }>;
+  /**
+   * Every parked activity (bucket list, `tripDayId = null`), with or without documents: an untitled one is
+   * numbered by its place in creation order among all of them, as a day's activities are numbered among all.
+   */
+  parkedItems: TripDocumentsArchiveActivity[];
+};
+
+const ARCHIVE_DOCUMENT_SELECT = {
+  select: { documentUrl: true, fileName: true, sortOrder: true, createdAt: true },
+  orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+} satisfies Prisma.DayPlanItemDocumentFindManyArgs & Prisma.AccommodationDocumentFindManyArgs;
+
+const ARCHIVE_ACTIVITY_SELECT = {
+  id: true,
+  title: true,
+  fromTime: true,
+  contentJson: true,
+  sortOrder: true,
+  createdAt: true,
+  documents: ARCHIVE_DOCUMENT_SELECT,
+} satisfies Prisma.DayPlanItemSelect;
+
+/**
+ * Story 9.4 (FR61). Everything the trip documents ZIP needs, in two queries whatever the trip's length: the
+ * trip with its days (each with its own stay and its activities, documents attached), and the bucket list's
+ * activities.
+ *
+ * **No access check here**, as with `getTripExportForUser`'s callers: the route has already answered
+ * `hasTripReadAccess`, and every role that can read the trip may download its documents. `null` only when
+ * the trip does not exist.
+ *
+ * A day's activities and the parked ones are pulled whether or not they carry documents (id, title, body
+ * text for the label, `fromTime` and order - an untitled activity is named by its position among all of
+ * them). Images, segments, payments and the map are not pulled, because nothing in the archive needs them.
+ */
+export const getTripDocumentsArchiveSource = async (tripId: string): Promise<TripDocumentsArchiveSource | null> => {
+  const [trip, parkedItems] = await Promise.all([
+    prisma.trip.findUnique({
+      where: { id: tripId },
+      select: {
+        id: true,
+        name: true,
+        updatedAt: true,
+        days: {
+          orderBy: { dayIndex: "asc" },
+          select: {
+            id: true,
+            date: true,
+            dayIndex: true,
+            accommodation: {
+              select: { id: true, name: true, checkInTime: true, documents: ARCHIVE_DOCUMENT_SELECT },
+            },
+            // Every activity of the day, not only those with documents: an untitled activity is named by its
+            // position among the day's activities, and that number has to match the day view's order.
+            dayPlanItems: { select: ARCHIVE_ACTIVITY_SELECT },
+          },
+        },
+      },
+    }),
+    prisma.dayPlanItem.findMany({
+      where: parkedDayPlanItemsWhere(tripId),
+      select: ARCHIVE_ACTIVITY_SELECT,
+    }),
+  ]);
+  if (!trip) return null;
+
+  return {
+    trip: { id: trip.id, name: trip.name, updatedAt: trip.updatedAt },
+    days: trip.days,
+    parkedItems,
+  };
+};
+
 export const getTripExportForUser = async (userId: string, tripId: string): Promise<TripExportResult | null> => {
   const trip = await prisma.trip.findFirst({
     // The flat-on-`Trip` writer clause (`updateTripWithDays` above uses the same shape). Story 5.13

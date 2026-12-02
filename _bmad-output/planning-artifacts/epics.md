@@ -70,6 +70,7 @@ FR57: Entries created or changed through a connector show a KI/AI marker until a
 FR58: Users can keep one shared packing list per trip, with items carrying a name, an optional free category and any number of free tags; planners add, rename, recategorize, tag, tick off, mark as not needed this time and delete items (deleting an item linked to days asks first); not-needed items stay on the list but count neither as open nor as packed and cannot be linked to days; everyone can narrow the list by category and tag; viewers read only.
 FR59: Planners can link packing items to a day or create one from a day (it joins the trip list, unpacked); the day shows them as information only, and removing one from a day only unlinks it.
 FR60: Planners can copy packing items from any other trip they can see; copies arrive unpacked, needed, without day links but with their tags, and existing names are skipped.
+FR61: Users who can open a trip can download all its documents as one ZIP of original files: one folder per day (stay and activities in timeline order) plus one folder for the bucket list.
 
 ### NonFunctional Requirements
 
@@ -161,6 +162,7 @@ FR57: Epic 15 (Story 15.4; applied by 15.5-15.7; + Story 16.4)
 FR58: Epic 16 - The Packing List (Story 16.1, added 2026-11-08; + Stories 16.6, 16.7, 16.8)
 FR59: Epic 16 (Story 16.2)
 FR60: Epic 16 (Story 16.5; amended by 16.7, 16.8)
+FR61: Epic 9 - Travel Documents (Story 9.4, added 2026-12-02)
 
 ## Epic List
 
@@ -197,8 +199,8 @@ The maintainer can keep the runtime, toolchain, and accumulated technical debt c
 **FRs covered:** None (infrastructure and maintenance; no new product capability)
 
 ### Epic 9: Travel Documents
-Users can keep tickets and booking confirmations as the original files on the stay or activity they belong to, see and open them from the day timeline, and take them offline as one PDF.
-**FRs covered:** FR38, FR39, FR40, FR51
+Users can keep tickets and booking confirmations as the original files on the stay or activity they belong to, see and open them from the day timeline, and take them offline as one PDF per day or as a ZIP of all the trip's original files.
+**FRs covered:** FR38, FR39, FR40, FR51, FR61
 
 ### Epic 10: Costs in Another Currency
 Users can type a price in the currency it was quoted in and have the app convert it to EUR, keeping what was entered and the rate that was applied so the stored figure stays explainable.
@@ -3696,7 +3698,7 @@ So that the menu only offers what I still use.
 
 ## Epic 9: Travel Documents
 
-Users can keep tickets and booking confirmations as the original files on the stay or activity they belong to, see and open them from the day timeline, and take them offline as one PDF.
+Users can keep tickets and booking confirmations as the original files on the stay or activity they belong to, see and open them from the day timeline, and take them offline as one PDF per day or as a ZIP of all the trip's original files.
 
 ### Story 9.1: Documents on Stays and Activities
 
@@ -3849,7 +3851,68 @@ So that both are on my phone in my mail app, offline.
 **Then** a real day with documents sent from `https://plan.dreyer-travels.de` arrives in Tommy's inbox at GMX, the HTML reads correctly on his phone, the packet opens offline, and the link opens the day after signing in
 **And** an oversized day produces the mail without the attachment and the in-app message
 
-**Out of scope:** the nightly automatic mail; sending to other members or arbitrary addresses; a separate day-plan PDF; a ZIP of original files; images in the mail; changing the password-reset mail.
+**Out of scope:** the nightly automatic mail; sending to other members or arbitrary addresses; a separate day-plan PDF; a ZIP of original files (added at trip level 2026-12-02 by Story 9.4); images in the mail; changing the password-reset mail.
+
+### Story 9.4: Every Document of the Trip in One ZIP
+
+As a traveller who wants a backup of the whole trip,
+I want to download every document attached to the trip as one ZIP, with a folder per day,
+So that I have all tickets and confirmations offline as original files, even without the app or a signal.
+
+**FRs covered:** FR61
+
+**Depends on:** Story 9.1 (documents), Story 9.2 (containment, timeline order), Story 14.1 (parked activities have no day). **Origin:** Tommy with John (PM), 2026-12-02. See `sprint-change-proposal-2026-12-02-trip-documents-zip.md`.
+
+**Context:** The day packet converts and merges one day into a PDF and has limits; the day email drops large packets. This is the other approach: no conversion, no limit, the whole trip, the files exactly as they were uploaded. Documents only: photos and the day plan are not included (Tommy, 2026-12-02).
+
+**Acceptance Criteria:**
+
+**Given** the trip overview, for owner, contributor and viewer
+**Then** it offers *Alle Dokumente (ZIP)* / *All documents (ZIP)* next to the existing trip actions
+**And** while the download is being prepared the action shows a pending state and cannot be triggered twice
+
+**Given** I choose it
+**When** `GET /api/trips/[id]/documents/archive` runs
+**Then** it guards with `requireSession`, route params, and `hasTripReadAccess` (others get 404, the repo's convention), and the proxy session gate stays in front
+**And** it answers `200` with `Content-Type: application/zip`, `Cache-Control: no-store`, and `Content-Disposition: attachment` with an ASCII `filename` and a UTF-8 `filename*` (RFC 5987): `<Trip name> – Dokumente.zip` / `<Trip name> – Documents.zip`
+**And** the body is **streamed**: at most one document is held in memory at a time, and there is no limit on the number of documents or the total size
+**And** files are stored without compression, and every entry name is flagged UTF-8
+
+**Given** the trip has documents
+**Then** the ZIP has one top-level folder named after the trip, and inside it:
+**And** one folder per day **that has at least one document**, named `<NN> – <date> <weekday>`, e.g. `03 – 2026-12-05 Sa` / `03 – 2026-12-05 Sat` (NN = day number, two digits or more, so the folders sort in trip order; weekday in the UI language)
+**And** one folder `Bucket-Liste` / `Bucket list` for documents on parked activities, **only if** there are any
+**And** days without documents get no folder
+
+**Given** a day folder
+**Then** it contains the documents of that day's activities and of **that day's** stay (the night of that day; the stay's documents are not repeated in the next day's folder), in the same order as the day packet (timeline order, then `sortOrder`)
+**And** each file is named `<NN> <HH-MM> <Entry> – <file name>`: NN = position in the day folder (two digits), the start time if the entry has one (left out otherwise), the entry's title (the same fallback as the packet for an untitled activity; for the stay, its name), then the stored `fileName` with its extension
+**And** bucket-list files are named `<Entry> – <file name>`, sorted by entry, then `sortOrder`
+
+**Given** any folder or file name
+**Then** characters forbidden on Windows, macOS or iOS (`/ \ : * ? " < > |` and control characters) are replaced by `_`, leading and trailing dots and spaces are removed, names are cut to 120 characters keeping the extension, and Windows reserved names (`CON`, `NUL`, …) get a suffix
+**And** no entry name contains `..`, starts with `/`, or contains a drive letter (no zip-slip)
+**And** two equal names in the same folder get ` (2)`, ` (3)`, … before the extension
+
+**Given** a document whose file is missing, unreadable, or whose path leaves the trip's upload root (the same containment as the packet, extracted from `buildDayPacket` into **one shared helper** that both use)
+**Then** the ZIP is still delivered: in its place there is a text file `<same name> – FEHLT.txt` / `… – MISSING.txt` that says in the UI language which document could not be included
+**And** the server logs it like the packet does (trip, document URL, reason), never the file content
+
+**Given** the trip has no documents at all
+**Then** no empty ZIP is downloaded: the app shows *Diese Reise hat noch keine Dokumente.* / *This trip has no documents yet.* (route: 404 with the error code `no_documents`)
+
+**Given** the language
+**Then** folder names, the ZIP name, and the MISSING texts follow the `lang` cookie (`getRequestI18n`, as the packet route does), with every string in `en.ts` and `de.ts`
+
+**Given** the test suite
+**Then** route tests cover 401, non-member 404, viewer allowed, no-documents 404, the folder layout across several days including an empty day and the bucket list, timeline order and numbering, the stay on its own day only, name cleaning (umlauts kept; `/`, `..`, `CON`, duplicates), a missing file becoming a MISSING text, a path outside the trip root refused, and German names from the cookie
+**And** they unpack the ZIP and check entry names and bytes, with no network
+
+**Given** the production server
+**When** the story is deployed (Tommy, manual)
+**Then** a real trip's ZIP downloads from `https://plan.dreyer-travels.de` and opens on the Mac (Finder) and on the iPhone (Files app), with umlauts correct and every document opening offline
+
+**Out of scope:** photos and day pictures; the day plan as a file; compression; a size limit; a ZIP per day; download through the connector (Epic 15); automatic or scheduled backups; restoring documents from the ZIP (FR34 stays JSON data only).
 
 ## Epic 10: Costs in Another Currency
 

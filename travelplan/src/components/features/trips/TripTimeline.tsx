@@ -38,6 +38,7 @@ import {
 } from "@/components/features/trips/TripIcons";
 import {
   canTripAccessRoleManageTrip,
+  canTripAccessRoleRead,
   canTripAccessRoleWrite,
   type TripAccessRole,
 } from "@/lib/auth/tripAccessRole";
@@ -140,6 +141,8 @@ type TripTimelineProps = {
 // Only reached when the header is absent or unparseable - the route always sends one, so this is
 // the "something upstream changed" name, not the normal one.
 const EXPORT_FILENAME_FALLBACK = "trip-backup.zip";
+// Story 9.4. The same "something upstream changed" fallback for the documents ZIP.
+const DOCUMENTS_ARCHIVE_FILENAME_FALLBACK = "trip-documents.zip";
 
 /**
  * Story 16.7 (AC 6). The packing entry's line, shared by its visible text and its aria-label: "Empty yet"
@@ -211,6 +214,12 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   // which this app supports without a reload.
   const [exportErrorKey, setExportErrorKey] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  // Story 9.4. The documents ZIP keeps its own pending flag and error key: an export failure must not show
+  // up as a ZIP failure or the other way round. Both are cleared when either action starts, so the card
+  // never shows a stale error from the other button next to a fresh one.
+  const [documentsArchiveErrorKey, setDocumentsArchiveErrorKey] = useState<string | null>(null);
+  const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
+  const documentsArchiveInFlightRef = useRef(false);
   const router = useRouter();
   // Negated `up()`, not `down()`: the `sm` sx key applies from `min-width:600px`, while
   // `down("sm")` is `max-width:599.95px`, so the old form left `[599.95, 600)` claimed by neither -
@@ -255,6 +264,9 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   // `canEditPlanning` also gates an effect - see `TripDayView.tsx`.
   const isOwner = canTripAccessRoleManageTrip(detail?.trip.accessRole);
   const canEditPlanning = canTripAccessRoleWrite(detail?.trip.accessRole);
+  // Story 9.4: every role that can read the trip may download its documents, viewers included. The same
+  // positive predicate as the two above, so an absent or unknown role still grants nothing (DW-243).
+  const canReadTrip = canTripAccessRoleRead(detail?.trip.accessRole);
 
   // DW-107: `tripControlsCard` (below, after the `loading`/`notFound` early returns) is built once
   // but mounted at one of two JSX positions gated by `isTwoColumnLayout` above - different React
@@ -266,7 +278,8 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const exportButtonRef = useRef<HTMLButtonElement>(null);
-  const lastFocusedControlRef = useRef<"edit" | "delete" | "export" | null>(null);
+  const documentsArchiveButtonRef = useRef<HTMLButtonElement>(null);
+  const lastFocusedControlRef = useRef<"edit" | "delete" | "export" | "documents" | null>(null);
 
   // `lastFocusedControlRef` is never cleared on blur - clearing it there would race the very unmount
   // it needs to survive (the blur such a removal fires would clear it before this effect gets a
@@ -287,6 +300,7 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
       edit: editButtonRef,
       delete: deleteButtonRef,
       export: exportButtonRef,
+      documents: documentsArchiveButtonRef,
     } as const;
     refByControl[lastFocusedControlRef.current].current?.focus();
   }, [isTwoColumnLayout]);
@@ -530,6 +544,7 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   // and nothing else.)
   const handleExport = async () => {
     setExportErrorKey(null);
+    setDocumentsArchiveErrorKey(null);
     setIsExporting(true);
 
     try {
@@ -583,6 +598,69 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
     }
   };
 
+  // Story 9.4 (FR61). Every document of the trip as one ZIP, fetched into a blob for the same reasons as
+  // `handleExport` above: the route answers its refusals as JSON envelopes (`no_documents`,
+  // `archive_too_large`), which an `<a download>` would save to disk as a file, and only `fetch` makes the
+  // pending state possible. The same memory trade-off applies: the whole ZIP is a blob before it reaches
+  // disk. A trip's documents are typically tens of MB.
+  //
+  // The early return is the second half of "cannot be triggered twice": `disabled` stops a click on the
+  // rendered button, this stops a second call that arrives before React has re-rendered it disabled.
+  const handleDocumentsArchive = async () => {
+    // A ref, not the `isDownloadingDocuments` state: a second call before React re-renders would still see
+    // the state captured at render time as `false` and start a second download.
+    if (documentsArchiveInFlightRef.current) return;
+    documentsArchiveInFlightRef.current = true;
+    setDocumentsArchiveErrorKey(null);
+    setExportErrorKey(null);
+    setIsDownloadingDocuments(true);
+
+    try {
+      const response = await fetch(`/api/trips/${tripId}/documents/archive`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
+
+        switch (body?.error?.code) {
+          case "unauthorized":
+            setDocumentsArchiveErrorKey("errors.unauthorized");
+            break;
+          case "not_found":
+            setDocumentsArchiveErrorKey("trips.detail.notFoundBody");
+            break;
+          // Its own code and sentence: "trip not found" would send the traveller looking in the wrong place.
+          case "no_documents":
+            setDocumentsArchiveErrorKey("trips.documentsArchive.empty");
+            break;
+          case "archive_too_large":
+            setDocumentsArchiveErrorKey("trips.documentsArchive.tooLarge");
+            break;
+          case "server_error":
+            setDocumentsArchiveErrorKey("errors.server");
+            break;
+          default:
+            setDocumentsArchiveErrorKey("trips.documentsArchive.error");
+        }
+
+        return;
+      }
+
+      const filename =
+        extractAttachmentFilename(response.headers.get("content-disposition")) ?? DOCUMENTS_ARCHIVE_FILENAME_FALLBACK;
+      triggerBlobDownload(await response.blob(), filename);
+    } catch {
+      // A thrown request, or a `blob()` that rejected because the archive failed mid-stream.
+      setDocumentsArchiveErrorKey("trips.documentsArchive.error");
+    } finally {
+      documentsArchiveInFlightRef.current = false;
+      setIsDownloadingDocuments(false);
+    }
+  };
+
   // The hero is versioned at *read* time, not just at upload time. The upload route replaces
   // `hero.<ext>` in place, so without a version the URL is byte-identical before and after and the
   // browser keeps serving whatever it already cached for that key - which is why a freshly uploaded
@@ -605,18 +683,19 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   // that: it reorders siblings, and the card's siblings are the day rows, not the sidebar's cards.
   // So the element is built once here and mounted in exactly one of two positions (see the grid
   // below); duplicating it and hiding one copy would double Edit/Delete in the accessibility tree.
-  // The guard travels with it - viewers get neither button, and a bare 18px-padded bordered card is
-  // the defect Story 7.8 Task 5 fixed.
+  // The guard travels with it: a bare 18px-padded bordered card is the defect Story 7.8 Task 5 fixed.
+  // Since Story 9.4 the card renders for every role that can read the trip, and it is never empty,
+  // because every such role gets the documents ZIP button. A viewer sees only that button; Edit, Delete
+  // and Export keep their own gates. An absent or unknown role (DW-243) still gets no card at all.
   //
   // DW-107: because the two positions are different tree positions, the browser drops focus to
   // `<body>` when the previously-focused button's instance is the one that unmounts. The refs and
   // the restoring effect live earlier in this component, alongside `isTwoColumnLayout` - not here -
   // because hooks cannot sit after the `loading`/`notFound` early returns above.
-  // `|| isOwner` used to sit on this test and is gone: `canTripAccessRoleWrite` admits every role
-  // `canTripAccessRoleManageTrip` does, so the second operand could never change the answer. It read
-  // as two independent reasons to render the card when there has only ever been one.
+  // `canReadTrip` admits every role `canTripAccessRoleWrite` and `canTripAccessRoleManageTrip` do, so it
+  // is the one reason to render the card: the ZIP button below is gated on the same predicate.
   const tripControlsCard =
-    canEditPlanning ? (
+    canReadTrip ? (
       <Box
         data-testid="trip-controls-card"
         sx={{
@@ -688,11 +767,35 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
               {isExporting ? <CircularProgress size={22} /> : t("trips.export.open")}
             </Button>
           ) : null}
+          {/* Story 9.4. Every role that can read the trip, viewers included - which is what keeps the
+              card from ever being empty. Same accessible-name, `aria-busy` and width-floor pattern as
+              Export above; the floor fits the longer German label ("Alle Dokumente (ZIP)"). */}
+          {canReadTrip ? (
+            <Button
+              ref={documentsArchiveButtonRef}
+              variant="outlined"
+              onClick={() => void handleDocumentsArchive()}
+              onFocus={() => {
+                lastFocusedControlRef.current = "documents";
+              }}
+              disabled={isDownloadingDocuments}
+              aria-label={t("trips.documentsArchive.open")}
+              aria-busy={isDownloadingDocuments}
+              sx={{ minWidth: 190 }}
+            >
+              {isDownloadingDocuments ? <CircularProgress size={22} /> : t("trips.documentsArchive.open")}
+            </Button>
+          ) : null}
         </Box>
         {/* Inside the card, under the row that produced it - see the note on `exportErrorKey`. */}
         {exportErrorKey && (
           <Alert severity="error" sx={{ mt: 1.5 }}>
             {t(exportErrorKey)}
+          </Alert>
+        )}
+        {documentsArchiveErrorKey && (
+          <Alert severity="error" sx={{ mt: 1.5 }}>
+            {t(documentsArchiveErrorKey)}
           </Alert>
         )}
       </Box>

@@ -4442,3 +4442,47 @@ severity: low
 summary: Not covered: the listing id tie-break on equal start dates, the network-failure branch of `handleCopy`, a viewer-only source through the route.
 evidence: Behaviour is covered at other layers; low.
 status: open
+
+## Deferred from: dev-story of 9-4-every-document-of-the-trip-in-one-zip (2026-12-02)
+
+### DW-454: Documents ZIP is held whole in the browser as a blob
+
+source_spec: `_bmad-output/implementation-artifacts/9-4-every-document-of-the-trip-in-one-zip.md`
+origin: bmad-dev-story of 9-4, 2026-12-02
+location: `travelplan/src/components/features/trips/TripTimeline.tsx` (`handleDocumentsArchive`)
+severity: low
+summary: The server streams the ZIP, but the client reads it with `response.blob()` before saving, so the whole archive sits in browser memory. Same trade-off as the backup export (fetch + blob so `no_documents` / `archive_too_large` can be shown and a JSON envelope is never saved as a file).
+evidence: A typical trip's documents are tens of MB. Revisit (e.g. a navigation download after a cheap pre-check) if Tommy's production check on the iPhone (AC11) shows strain.
+status: open
+
+### DW-455: A file removed between the archive pre-pass and its read breaks the download
+
+source_spec: `_bmad-output/implementation-artifacts/9-4-every-document-of-the-trip-in-one-zip.md`
+origin: bmad-dev-story of 9-4, 2026-12-02
+location: `travelplan/src/lib/trips/tripDocumentsArchive.ts`, `travelplan/src/lib/trips/zipArchive.ts`
+severity: low
+summary: The pre-pass catches missing files before streaming, but a document deleted (or grown past 4 GiB) after it and before `createZipStream` reads it errors the stream mid-download. The route logs it and the client shows the generic error; a retry works. Accepted in the story rather than adding a fallback source kind to `createZipStream`.
+evidence: Needs a concurrent delete during a download; covered by a route test that asserts the log line.
+status: open
+
+## Deferred from: code review of 9-4-every-document-of-the-trip-in-one-zip (2026-12-02)
+
+### DW-456: Documents ZIP entry paths can exceed Windows MAX_PATH
+
+source_spec: `_bmad-output/implementation-artifacts/9-4-every-document-of-the-trip-in-one-zip.md`
+origin: bmad-code-review of 9-4, 2026-12-02
+location: `travelplan/src/lib/trips/tripDocumentsArchive.ts` (entry names)
+severity: low
+summary: AC5 caps each segment at 120 code points, but root folder + day folder + file name can reach ~263 characters before the folder the user extracts into. Windows Explorer may refuse or skip such entries.
+evidence: Needs a very long trip name and very long document names together; not seen in real data.
+status: open
+
+### DW-457: An archive of exactly 65,535 entries hits the ZIP64 sentinel
+
+source_spec: `_bmad-output/implementation-artifacts/9-4-every-document-of-the-trip-in-one-zip.md`
+origin: bmad-code-review of 9-4, 2026-12-02
+location: `travelplan/src/lib/trips/zipArchive.ts` (`MAX_ENTRY_COUNT` check), `tripDocumentsArchive.ts` (pre-pass)
+severity: low
+summary: Both checks use `> 0xffff`, so 65,535 entries pass; some readers treat 0xFFFF in the end record as "look for ZIP64" and fail. Pre-existing writer boundary; `>=` in both places would close it.
+evidence: Unreachable in practice (65k documents).
+status: open

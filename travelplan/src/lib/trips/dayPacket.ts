@@ -1,11 +1,10 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 import { formatMessage, type Language } from "@/i18n";
 import type { TripDayPrintPayload } from "@/lib/repositories/tripRepo";
 import { MAX_PACKET_DOCUMENTS, buildDocumentPacket, type PacketDocument } from "@/lib/trips/packetPdf";
 import { collectTimelineDocuments } from "@/lib/trips/printDocuments";
 import { toSafeSlug } from "@/lib/trips/toSafeSlug";
-import { getTripUploadDir, resolveStoredMediaPath } from "@/lib/trips/uploadPaths";
+import { MediaContainmentError, resolveContainedTripMediaPath } from "@/lib/trips/uploadPaths";
 
 export type DayPacketResult =
   | { kind: "empty" }
@@ -16,8 +15,9 @@ export type DayPacketResult =
  * The day's documents merged into one offline PDF (Story 9.2, AC4-AC6) - the one build behind both the
  * packet download (`documents/packet/route.ts`) and the packet attached to the day email (Story 9.3).
  *
- * Extracted rather than copied because the containment below is security-critical: two copies of it are
- * two places to get it wrong, and a mail whose packet differed from the download in order, labels or
+ * Extracted rather than copied because the containment is security-critical: two copies of it are
+ * two places to get it wrong (the containment itself now lives in `resolveContainedTripMediaPath` in
+ * `uploadPaths.ts`, shared with the trip documents archive of Story 9.4), and a mail whose packet differed from the download in order, labels or
  * failure pages would be a second definition of "the day's documents".
  *
  * **The order is not decided here.** `getTripDayPrintPayloadForUser` already built the day's timeline and
@@ -27,7 +27,7 @@ export type DayPacketResult =
  * **Bytes come off disk, never over HTTP.** After Story 8.3 the media route authorises every read with the
  * session cookie, which a server-side fetch of the app's own URL does not have; it would 401 in production
  * and pass in test, which is the worst of both. `resolveStoredMediaPath` maps the stored URL back onto a
- * file and the containment layers below are what make that safe.
+ * file and the containment layers of `resolveContainedTripMediaPath` are what make that safe.
  *
  * `language` and `t` must come out of **one** `getRequestI18n` call (DW-230): the `language` handed to
  * `buildDocumentPacket` and the dictionary behind `t` are then the same resolution of the same cookie by
@@ -72,38 +72,26 @@ export const buildDayPacket = async ({
     return { kind: "tooMany" };
   }
 
-  // Containment, mirroring `src/app/uploads/[...path]/route.ts` layer for layer - including *which* root
-  // it contains against, which is this trip's own directory and not the uploads root. Authorisation
-  // above is per-trip, so containment has to be per-trip too, or a hand-corrupted `documentUrl` naming
-  // a sibling trip's file would be "contained" and still cross the boundary the access check drew.
-  const tripRoot = path.resolve(getTripUploadDir(tripId));
-  // The root is realpath'd as well as the file: on macOS `os.tmpdir()` is a symlink into `/private`,
-  // which is exactly where the test suite's media root lives, so a realpath'd file compared against a
-  // lexical root would reject perfectly valid paths.
-  const tripRootReal = await fs.realpath(tripRoot).catch(() => tripRoot);
-
+  // Containment lives in `resolveContainedTripMediaPath` (`uploadPaths.ts`), shared with the trip documents
+  // archive (Story 9.4) so there is one implementation of it: lexical against *this trip's* directory, then
+  // realpath against the realpath'd root. Per trip and not per uploads root, because authorisation above is
+  // per trip. The helper only throws; the two log lines below stay this route's, one per layer.
   const readDocument = async (document: PacketDocument) => {
-    const requested = path.resolve(resolveStoredMediaPath(document.documentUrl));
-    // Lexical containment. The trailing separator is what stops a sibling directory - `.../<id>-evil` -
-    // from passing a bare `startsWith`.
-    if (!requested.startsWith(`${tripRoot}${path.sep}`)) {
-      console.error(`${logPrefix}: document path escaped the trip upload root`, {
-        tripId,
-        documentUrl: document.documentUrl,
-      });
-      throw new Error("Document path escaped the trip upload root");
-    }
-    // `fs.readFile` follows symlinks, so a link planted inside the trip's directory would pass the lexical
-    // check above and hand back its target's bytes; `fs.realpath` is what resolves it first. This throws
-    // `ENOENT` for a file that is simply gone, which is AC5's "missing file on disk" - the same
-    // degradation, reached through the same catch.
-    const real = await fs.realpath(requested);
-    if (!real.startsWith(`${tripRootReal}${path.sep}`)) {
-      console.error(`${logPrefix}: symlink target escaped the trip upload root`, {
-        tripId,
-        documentUrl: document.documentUrl,
-      });
-      throw new Error("Document symlink target escaped the trip upload root");
+    let real: string;
+    try {
+      // A file that is simply gone rejects with `ENOENT` here, which is AC5's "missing file on disk" - the
+      // same degradation, reached through the same catch in the builder.
+      real = await resolveContainedTripMediaPath(tripId, document.documentUrl);
+    } catch (error) {
+      if (error instanceof MediaContainmentError) {
+        console.error(
+          error.layer === "lexical"
+            ? `${logPrefix}: document path escaped the trip upload root`
+            : `${logPrefix}: symlink target escaped the trip upload root`,
+          { tripId, documentUrl: document.documentUrl },
+        );
+      }
+      throw error;
     }
     // Returned as the `Buffer` `readFile` produced rather than copied into a fresh array: the one place
     // that cares about the backing buffer's offset normalises it itself (`toOwnBuffer` in `packetPdf.ts`),

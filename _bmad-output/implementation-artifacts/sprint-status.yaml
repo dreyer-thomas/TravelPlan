@@ -1,5 +1,9 @@
 # generated: 2026-03-01 13:08:00 CET
-# last_updated: 2026-11-08 (16-5-copy-from-another-trip -> done via bmad-code-review; 3 patches applied, 6 low deferred DW-448..453, 13 dismissed; full suite 270 files / 4485 tests green)
+# last_updated: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip code-reviewed via bmad-code-review, review -> done. 10 patches applied incl. Tommy's ruling: untitled bucket-list entries numbered among all parked activities; DW-456/457 deferred.)
+# previously: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip implemented via bmad-dev-story, in-progress -> review. In-house createZipStream, containment shared with the day packet, viewer gets the ZIP-only controls card; DW-454/455 logged.)
+# previously: 2026-12-02 (9-4-every-document-of-the-trip-in-one-zip CONTEXTED via bmad-create-story, backlog -> ready-for-dev. Corrections to the proposal: reuse the in-house createZipStream (no archiver dependency); ZIP64 format ceiling refused up front as 413 archive_too_large; trip controls card must render for viewers (gated on canTripAccessRoleRead, roleless still none, DW-243); missing/escaped files found in a pre-pass before streaming.)
+# previously: 2026-12-02 (correct-course 'Trip Documents ZIP' approved by Tommy: 9-4-every-document-of-the-trip-in-one-zip added as backlog; FR61 added; see planning-artifacts/sprint-change-proposal-2026-12-02-trip-documents-zip.md)
+# previously: 2026-11-08 (16-5-copy-from-another-trip -> done via bmad-code-review; 3 patches applied, 6 low deferred DW-448..453, 13 dismissed; full suite 270 files / 4485 tests green)
 # previously: 2026-11-08 (16-5-copy-from-another-trip -> review via bmad-dev-story; all 7 tasks done, full suite 270 files / 4485 tests green, typecheck/lint(0 errors)/check:migrations/build pass)
 # previously: 2026-11-08 (16-5-copy-from-another-trip -> in-progress via bmad-dev-story)
 # previously: 2026-11-08 (16-5-copy-from-another-trip -> ready-for-dev via bmad-create-story; defaults D1-D5 flagged: picker lists only trips with packing items, hints for already-on-list/not-needed-there, skipped duplicates untouched (no tag merge), no reveal/highlight after a bulk copy, foreign item ids ignored)
@@ -371,6 +375,7 @@ development_status:
   9-1-documents-on-stays-and-activities: done
   9-2-documents-in-print-and-an-offline-packet: done
   9-3-the-day-in-my-inbox: done
+  9-4-every-document-of-the-trip-in-one-zip: done
   epic-9-retrospective: optional
 
   epic-10: in-progress

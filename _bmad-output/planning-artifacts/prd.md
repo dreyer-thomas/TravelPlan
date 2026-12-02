@@ -67,6 +67,8 @@ editHistory:
     changes: 'Added FR58-FR60 (one shared packing list per trip with free categories; take-along items per day, information only; copy from another trip). Amended FR51 (take-along items in the day email), FR53 and FR54 (packing list through the connector). See Sprint Change Proposal 2026-11-08 (Packing List).'
   - date: '2026-11-08'
     changes: 'Amended FR58 (category filter, Story 16.6; free tags and a not-needed state, Stories 16.7 and 16.8) and FR60 (copies carry tags and arrive as needed). Reverses the morning ruling "no tags" at Tommy''s request.'
+  - date: '2026-12-02'
+    changes: 'Added FR61 (download all documents of a trip as one ZIP, one folder per day plus one for the bucket list, original files). See Sprint Change Proposal 2026-12-02 (Trip Documents ZIP).'
 ---
 
 # Product Requirements Document - TravelPlan
@@ -316,6 +318,7 @@ TravelPlan is a web SPA targeting Chrome/Safari on desktop and mobile/tablet.
 - FR39: Users can see attached documents on the entry in the day timeline, open them, and delete them from the entry's dialog.
 - FR40: Users can produce an offline document packet as a single PDF containing a day's attached documents.
 - FR51: Users can send a day's plan, including the day's take-along packing items, with a link to the day and the day's document packet attached, to the email address of their own account, so the day is available offline in their mail app. **(Added 2026-10-21; amended 2026-11-08 — take-along items, Story 16.3)**
+- FR61: Users who can open a trip can download all of its attached documents as one ZIP file of the original files, with one folder per day (documents of that day's stay and activities, in timeline order) and one folder for documents on bucket-list entries, as an offline backup of the trip. **(Added 2026-12-02)**
 
 ### AI Day Suggestions
 

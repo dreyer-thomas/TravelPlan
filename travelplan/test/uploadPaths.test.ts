@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { assertMediaRootConfigured } from "@/lib/trips/mediaRootBoot";
 import {
@@ -17,7 +18,9 @@ import {
   mediaPathIsDirectlyIn,
   mediaPathIsInside,
   mediaPathsNameSameFile,
+  MediaContainmentError,
   readStoredMediaDayId,
+  resolveContainedTripMediaPath,
   resolveStoredMediaPath,
 } from "@/lib/trips/uploadPaths";
 
@@ -541,5 +544,92 @@ describe("resolveManagedItemMediaDir (Story 14.1 AC7)", () => {
       path.join(tripDir, "parked", "day-plan-items", itemId),
     );
     expect(resolve(`/Uploads/trips/${tripId}/parked/day-plan-items/${itemId}/a.webp`)).not.toBeNull();
+  });
+});
+
+/**
+ * Story 9.4 (AC6). The per-trip containment the day packet used to hold privately, now shared with the trip
+ * documents archive. Asserted directly here because through either route its refusals look the same as a
+ * missing file: both become a degraded document, so a broken layer would pass every route test.
+ */
+describe("resolveContainedTripMediaPath (Story 9.4)", () => {
+  const tripId = "contain-trip";
+  const docUrl = (rest: string) => `/uploads/trips/${tripId}/${rest}`;
+  const tripDir = () => getTripUploadDir(tripId);
+  const writeFile = (dir: string, name: string) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), "bytes");
+    return path.join(dir, name);
+  };
+  const cleanup = () => {
+    fs.rmSync(tripDir(), { recursive: true, force: true });
+    fs.rmSync(`${tripDir()}-evil`, { recursive: true, force: true });
+  };
+
+  it("returns the real path of a file inside the trip's own directory", async () => {
+    cleanup();
+    const written = writeFile(path.join(tripDir(), "days", "d1", "documents"), "doc-1.pdf");
+    const real = await resolveContainedTripMediaPath(tripId, docUrl("days/d1/documents/doc-1.pdf"));
+    expect(real).toBe(fs.realpathSync(written));
+    cleanup();
+  });
+
+  it("refuses a sibling directory whose name only starts with the trip id", async () => {
+    cleanup();
+    writeFile(`${tripDir()}-evil`, "doc-1.pdf");
+    const refusal = resolveContainedTripMediaPath(tripId, `/uploads/trips/${tripId}-evil/doc-1.pdf`);
+    await expect(refusal).rejects.toBeInstanceOf(MediaContainmentError);
+    await expect(refusal).rejects.toMatchObject({ layer: "lexical", message: "Document path escaped the trip upload root" });
+    cleanup();
+  });
+
+  it("refuses a `..` that climbs out of the trip into another one", async () => {
+    cleanup();
+    writeFile(`${tripDir()}-evil`, "doc-1.pdf");
+    await expect(
+      resolveContainedTripMediaPath(tripId, docUrl(`../${tripId}-evil/doc-1.pdf`)),
+    ).rejects.toMatchObject({ layer: "lexical" });
+    cleanup();
+  });
+
+  it("refuses a symlink inside the trip that points outside it", async () => {
+    cleanup();
+    const target = writeFile(`${tripDir()}-evil`, "secret.pdf");
+    const linkDir = path.join(tripDir(), "days", "d1", "documents");
+    fs.mkdirSync(linkDir, { recursive: true });
+    fs.symlinkSync(target, path.join(linkDir, "doc-1.pdf"));
+    const refusal = resolveContainedTripMediaPath(tripId, docUrl("days/d1/documents/doc-1.pdf"));
+    await expect(refusal).rejects.toBeInstanceOf(MediaContainmentError);
+    await expect(refusal).rejects.toMatchObject({
+      layer: "symlink",
+      message: "Document symlink target escaped the trip upload root",
+    });
+    cleanup();
+  });
+
+  it("rejects with ENOENT for a file that is simply gone", async () => {
+    cleanup();
+    await expect(resolveContainedTripMediaPath(tripId, docUrl("days/d1/documents/gone.pdf"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("accepts files under a media root that is itself a symlink (the macOS /private case)", async () => {
+    const previous = process.env.MEDIA_STORAGE_ROOT;
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "contain-root-"));
+    const realRoot = path.join(base, "real");
+    const linkedRoot = path.join(base, "linked");
+    fs.mkdirSync(realRoot);
+    fs.symlinkSync(realRoot, linkedRoot);
+    process.env.MEDIA_STORAGE_ROOT = linkedRoot;
+    try {
+      const written = writeFile(path.join(getTripUploadDir(tripId), "days", "d1", "documents"), "doc-1.pdf");
+      const real = await resolveContainedTripMediaPath(tripId, docUrl("days/d1/documents/doc-1.pdf"));
+      expect(real).toBe(fs.realpathSync(written));
+      expect(real.startsWith(fs.realpathSync(realRoot))).toBe(true);
+    } finally {
+      process.env.MEDIA_STORAGE_ROOT = previous;
+      fs.rmSync(base, { recursive: true, force: true });
+    }
   });
 });

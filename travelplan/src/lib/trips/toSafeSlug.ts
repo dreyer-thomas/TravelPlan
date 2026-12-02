@@ -6,10 +6,11 @@
  * stop agreeing. Behaviour is unchanged, which is what lets `tripExportRoute` and `tripBackupRoundTrip`
  * pass without an edit.
  *
- * The aggressive reduction is deliberate and is depended on: it is what keeps the header a plain
- * `filename="…"` with no RFC 5987 `filename*=UTF-8''…` encoding, so a non-ASCII trip name cannot produce
- * a header the client has to decode. `extractAttachmentFilename` in `src/lib/browser/blobDownload.ts`
- * records this from the other side.
+ * The aggressive reduction is deliberate and is depended on: the export and packet routes send only a
+ * plain `filename="…"`, so a non-ASCII trip name cannot produce a header there that the client has to
+ * decode. Story 9.4's documents ZIP is the one route that also sends RFC 5987 `filename*=UTF-8''…`
+ * (`src/lib/http/contentDisposition.ts`), and it uses this slug as that header's ASCII fallback.
+ * `extractAttachmentFilename` in `src/lib/browser/blobDownload.ts` reads both forms.
  *
  * `"trip"` when nothing survives - a name of nothing but punctuation, or an empty one - because a
  * download called `-2026-08-06.zip` is worse than a generic one, and an empty `filename=""` is worse

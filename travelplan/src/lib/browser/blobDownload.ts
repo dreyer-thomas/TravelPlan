@@ -1,6 +1,7 @@
 /**
  * Saving a `fetch`ed blob to disk under the name the server chose. Browser-only helpers, shared by the
- * trip backup export (`TripTimeline.tsx`) and the day document packet (`TripDayView.tsx`).
+ * trip backup export and the trip documents ZIP (`TripTimeline.tsx`) and the day document packet
+ * (`TripDayView.tsx`).
  *
  * **Why `src/lib/browser/` and not `src/lib/http/`.** Every module in `src/lib/http/` is server-side -
  * `multipartToDisk.ts` imports `node:fs` - so a client importing from that directory is one autocomplete
@@ -17,11 +18,10 @@
 // rebuilding the server's naming rule on the client and letting the two drift.
 //
 // Restored from the helper Story 7.8 deleted together with the old export button. The RFC 5987
-// `filename*=UTF-8''…` branch is defensive only: neither route can currently emit it, because
-// `toSafeSlug` reduces the trip name to `[a-z0-9-]` before it reaches the
-// header, so even a non-ASCII name arrives as a plain `filename="…"`. It is kept because the
-// branch is free and the day the route starts sending real names is not the day to discover the
-// client mangles them - but do not read it as a path that runs today.
+// `filename*=UTF-8''…` branch is live since Story 9.4: the trip documents ZIP is named after the trip
+// as written (`München – Dokumente.zip`) and sends that name in `filename*`, with a `toSafeSlug` ASCII
+// `filename` beside it for clients that do not read `filename*`. It is preferred whenever both are
+// present. The backup export and the day packet still send only the plain `filename="…"`.
 export const extractAttachmentFilename = (headerValue: string | null) => {
   if (!headerValue) return null;
 

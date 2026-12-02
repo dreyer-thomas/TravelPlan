@@ -191,6 +191,14 @@ const de: Dictionary = {
   // Siehe en.ts: `.open` ist der Auslöser in der Karte, `.action` der Absende-Button eines Dialogs.
   "trips.export.open": "Backup exportieren",
   "trips.export.error": "Reiseexport fehlgeschlagen. Bitte erneut versuchen.",
+  "trips.documentsArchive.open": "Alle Dokumente (ZIP)",
+  "trips.documentsArchive.empty": "Diese Reise hat noch keine Dokumente.",
+  "trips.documentsArchive.tooLarge": "Diese Reise hat zu viele Dokumente für eine ZIP-Datei.",
+  "trips.documentsArchive.error": "Die Dokumente konnten nicht heruntergeladen werden. Bitte erneut versuchen.",
+  "trips.documentsArchive.fileSuffix": "Dokumente",
+  "trips.documentsArchive.bucketFolder": "Bucket-Liste",
+  "trips.documentsArchive.missingSuffix": "FEHLT",
+  "trips.documentsArchive.missingBody": "„{fileName}“ ({entry}) konnte nicht in dieses Archiv aufgenommen werden. Das Original ist weiterhin in TravelPlan angehängt.",
   "trips.import.open": "Backup importieren",
   "trips.import.action": "Import starten",
   // Story 6.25 — siehe en.ts. Nicht `common.close`: der `✕` im Kopf trägt dieses Wort schon.
