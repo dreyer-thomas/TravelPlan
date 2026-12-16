@@ -37,7 +37,7 @@ classification:
   domain: travel_planning_private
   complexity: high
   projectContext: greenfield
-lastEdited: '2026-11-08'
+lastEdited: '2026-12-17'
 editHistory:
   - date: '2026-02-12'
     changes: 'Aligned PRD to BMAD structure, resolved performance target conflict, added transport/maps MVP scope, added restore/import, contributor role, and password reset, clarified GDPR and accessibility requirements.'
@@ -69,6 +69,8 @@ editHistory:
     changes: 'Amended FR58 (category filter, Story 16.6; free tags and a not-needed state, Stories 16.7 and 16.8) and FR60 (copies carry tags and arrive as needed). Reverses the morning ruling "no tags" at Tommy''s request.'
   - date: '2026-12-02'
     changes: 'Added FR61 (download all documents of a trip as one ZIP, one folder per day plus one for the bucket list, original files). See Sprint Change Proposal 2026-12-02 (Trip Documents ZIP).'
+  - date: '2026-12-17'
+    changes: 'Added FR62 (save a trip on the device and read it in the app without a connection, including documents and photos). Amended NFR2 (an offline copy is readable on the device without a session). See Sprint Change Proposal 2026-12-17 (The Trip Without a Signal).'
 ---
 
 # Product Requirements Document - TravelPlan
@@ -320,6 +322,10 @@ TravelPlan is a web SPA targeting Chrome/Safari on desktop and mobile/tablet.
 - FR51: Users can send a day's plan, including the day's take-along packing items, with a link to the day and the day's document packet attached, to the email address of their own account, so the day is available offline in their mail app. **(Added 2026-10-21; amended 2026-11-08 — take-along items, Story 16.3)**
 - FR61: Users who can open a trip can download all of its attached documents as one ZIP file of the original files, with one folder per day (documents of that day's stay and activities, in timeline order) and one folder for documents on bucket-list entries, as an offline backup of the trip. **(Added 2026-12-02)**
 
+### Offline Reading
+
+- FR62: Users who can open a trip can save it on their device and then read it in the app without a connection: trip overview, days, stays, activities, travel legs, notes, costs, packing list and, for those who can plan the trip, the bucket list, and, if chosen, its documents and photos. The copy refreshes itself when the app is opened with a connection, shows how old it is, cannot be edited, and is deleted on sign-out. Map backgrounds, AI suggestions and route calculation need a connection. **(Added 2026-12-17)**
+
 ### AI Day Suggestions
 
 - FR44: Users who can plan a trip can ask an AI for activity suggestions for a day, describing in free text what they want to do and choosing car, walking or cycling. Each suggestion shows a title, a description, up to three images, a location and a typical visit duration. The day's start and end places are used as context. The feature is available only when the operator has configured an AI provider key. **(Added 2026-10-16 — see Sprint Change Proposal 2026-10-16)**
@@ -349,7 +355,7 @@ TravelPlan is a web SPA targeting Chrome/Safari on desktop and mobile/tablet.
 
 ### Security
 
-- NFR2: The system shall require authenticated access to all trip data. **(2026-08-05: this explicitly includes uploaded media files — hero images, day images, accommodation and activity photos, and documents. Until Story 8.3 these were served as static files from `public/`, i.e. to anyone holding the URL. Story 8.3 closes that gap; the requirement itself is unchanged.)**
+- NFR2: The system shall require authenticated access to all trip data. **(2026-08-05: this explicitly includes uploaded media files — hero images, day images, accommodation and activity photos, and documents. Until Story 8.3 these were served as static files from `public/`, i.e. to anyone holding the URL. Story 8.3 closes that gap; the requirement itself is unchanged.)** **(2026-12-17: the server requirement is unchanged. A copy a signed-in user saved on their own device under FR62 can be read on that device without a session, until they sign out or delete it, another account signs in there, or the device learns online that access to the trip has ended.)**
 - NFR3: Encryption at rest is not required at this stage.
 - NFR5: Connector access shall use short-lived, audience-bound access tokens with rotating refresh tokens, stored only as hashes; tokens shall be revoked on revocation by the user, on password change and on account deletion, and shall never grant more than the user's own rights on a trip. **(Added 2026-10-29)**
 

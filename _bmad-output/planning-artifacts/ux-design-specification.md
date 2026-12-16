@@ -39,7 +39,7 @@ Secondary: Light contributors who need clarity and the ability to suggest ideas 
 The core experience is a phased planning loop: transport frames the trip (start/end and route), accommodations fill in structure, and day plans finalize the details. The user should always feel they're progressing from rough skeleton to complete itinerary without losing overview.
 
 ### Platform Strategy
-Web-only product. Planning is desktop-first (keyboard and large-screen clarity), while mobile/tablet is optimized for quick reference and light edits during the trip. No offline requirement.
+Web-only product. Planning is desktop-first (keyboard and large-screen clarity), while mobile/tablet is optimized for quick reference and light edits during the trip. Saved trips can be read offline, without editing (FR62, added 2026-12-17).
 
 ### Effortless Interactions
 - Adding/editing bookings and day items feels fast and low-friction.
