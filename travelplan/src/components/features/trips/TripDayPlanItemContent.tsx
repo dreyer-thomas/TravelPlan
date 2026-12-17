@@ -4,6 +4,7 @@ import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import type { FullscreenPhoto } from "@/components/ui/FullscreenPhotoViewer";
 import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import TripPicture from "@/components/features/offline/TripPicture";
 import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
@@ -180,7 +181,7 @@ export const MiniImageStrip = ({
   variant?: "strip" | "gallery";
 }) => {
   const { t } = useI18n();
-  const { offline } = useOfflineState();
+  const { offline, fileSrc } = useOfflineState();
 
   if (images.length === 0) {
     return null;
@@ -191,7 +192,7 @@ export const MiniImageStrip = ({
   const isStrip = variant === "strip";
   const size = isStrip ? 56 : 96;
 
-  if (offline) {
+  if (offline && !images.some((image) => fileSrc(image.imageUrl))) {
     // Story 17.1: names instead of pictures, and no button, because there is nothing to enlarge.
     return (
       <Box display="flex" alignItems="center" gap={isStrip ? "6px" : 0.75} mt={0.75}>
@@ -207,6 +208,10 @@ export const MiniImageStrip = ({
             +{remaining}
           </Typography>
         ) : null}
+        {/* Beside the small areas, which have no room for it. Screen readers hear it with each name. */}
+        <Typography variant="caption" color="text.secondary" aria-hidden>
+          {t("offline.fileUnavailable")}
+        </Typography>
       </Box>
     );
   }
@@ -235,9 +240,15 @@ export const MiniImageStrip = ({
             "&:focus-visible": { outline: "2px solid", outlineColor: "text.primary", outlineOffset: "2px" },
           }}
         >
-          <Box
-            component="img"
+          <TripPicture
             src={image.imageUrl}
+            placeholder={
+              <OfflineMediaPlaceholder
+                showReason={!isStrip}
+                name={stripImageAlt(altPrefix, index)}
+                sx={{ width: size, height: size, borderRadius: isStrip ? 0 : 1, fontSize: 9 }}
+              />
+            }
             alt={stripImageAlt(altPrefix, index)}
             sx={{
               // Restated rather than `100%`: the thumbnail's own geometry is what DESIGN.md pins,

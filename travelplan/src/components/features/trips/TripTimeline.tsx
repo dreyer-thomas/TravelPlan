@@ -17,7 +17,9 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import OfflineSaveDialog from "@/components/features/offline/OfflineSaveDialog";
 import OfflineTripAction from "@/components/features/offline/OfflineTripAction";
+import TripPicture from "@/components/features/offline/TripPicture";
 import { useOfflineState, useTripReader } from "@/components/features/offline/TripReadProvider";
 import { removeTripCopy } from "@/lib/offline/copySync";
 import TripDeleteDialog from "@/components/features/trips/TripDeleteDialog";
@@ -207,6 +209,8 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
    * fix once. The namespace costs nothing and does not depend on remembering this.
    */
   const shareDialogKey = useOpenInstanceKey(shareOpen);
+  const [offlineSaveOpen, setOfflineSaveOpen] = useState(false);
+  const offlineSaveDialogKey = useOpenInstanceKey(offlineSaveOpen);
   // Export gets its own error slot rather than reusing `error` above. `error` is the load-failure
   // slot: it renders at the very top of the page and drives the `error && !detail` branch that
   // replaces the whole trip with a "Back to trips" button. A failed export leaves a perfectly good
@@ -225,7 +229,7 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   const [isDownloadingDocuments, setIsDownloadingDocuments] = useState(false);
   const documentsArchiveInFlightRef = useRef(false);
   const readTrip = useTripReader();
-  const { offline } = useOfflineState();
+  const { offline, fileSrc } = useOfflineState();
   const router = useRouter();
   // Negated `up()`, not `down()`: the `sm` sx key applies from `min-width:600px`, while
   // `down("sm")` is `max-width:599.95px`, so the old form left `[599.95, 600)` claimed by neither -
@@ -692,13 +696,15 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
   // browser keeps serving whatever it already cached for that key - which is why a freshly uploaded
   // hero appeared, then vanished again the moment this component refetched on the next navigation.
   // The placeholder is a static asset and needs no version.
-  const heroImageCss = detail && !offline
-    ? toCssUrl(
+  // Story 17.2: offline neither the placeholder nor a picture that was not saved is on the device.
+  const heroImageSrc = detail
+    ? fileSrc(
         detail.trip.heroImageUrl
           ? withImageCacheBuster(detail.trip.heroImageUrl, detail.trip.updatedAt)
           : "/images/world-map-placeholder.svg",
       )
-    : "none";
+    : null;
+  const heroImageCss = heroImageSrc ? toCssUrl(heroImageSrc) : "none";
   const firstGapDay = detail?.days.find((day) => day.missingAccommodation) ?? null;
   const accommodationCostTotal = detail?.trip.accommodationCostTotalCents ?? 0;
   const activitiesCostTotal = Math.max((detail?.trip.plannedCostTotal ?? 0) - accommodationCostTotal, 0);
@@ -827,6 +833,7 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
         )}
         <OfflineTripAction
           tripId={tripId}
+          onChoose={() => setOfflineSaveOpen(true)}
           buttonRef={attachOfflineButton}
           onFocus={() => {
             lastFocusedControlRef.current = "offline";
@@ -1129,38 +1136,36 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
                         sx={{ position: "absolute", inset: 0, zIndex: 1, borderRadius: "8px" }}
                       />
 
-                      {offline ? (
-                        <OfflineMediaPlaceholder
-                          name=""
-                          testId="day-row-photo"
-                          sx={{
-                            gridArea: "photo",
-                            width: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
-                            height: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
-                          }}
-                        />
-                      ) : (
-                        <Box
-                          component="img"
-                          data-testid="day-row-photo"
-                          src={resolveDayImageSrc(day.imageUrl, day.updatedAt) ?? "/images/world-map-placeholder.svg"}
-                          alt=""
-                          sx={{
-                            gridArea: "photo",
-                            // 56/72 are the grid's own first-column widths above, so the photo takes the
-                            // same constant: moving one without the other leaves the photo under- or
-                            // over-filling its track. Pinned alongside the templates in the same
-                            // `tripTimelineRoles.test.tsx` case, via `day-row-photo`.
-                            width: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
-                            height: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
-                            objectFit: "cover",
-                            objectPosition: "center",
-                            borderRadius: 0,
-                            flexShrink: 0,
-                            position: "relative",
-                          }}
-                        />
-                      )}
+                      <TripPicture
+                        data-testid="day-row-photo"
+                        placeholder={
+                          <OfflineMediaPlaceholder
+                            name=""
+                            testId="day-row-photo"
+                            sx={{
+                              gridArea: "photo",
+                              width: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
+                              height: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
+                            }}
+                          />
+                        }
+                        src={resolveDayImageSrc(day.imageUrl, day.updatedAt) ?? "/images/world-map-placeholder.svg"}
+                        alt=""
+                        sx={{
+                          gridArea: "photo",
+                          // 56/72 are the grid's own first-column widths above, so the photo takes the
+                          // same constant: moving one without the other leaves the photo under- or
+                          // over-filling its track. Pinned alongside the templates in the same
+                          // `tripTimelineRoles.test.tsx` case, via `day-row-photo`.
+                          width: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
+                          height: { xs: 56, [TIMELINE_CARD_LAYOUT_BREAKPOINT]: 72 },
+                          objectFit: "cover",
+                          objectPosition: "center",
+                          borderRadius: 0,
+                          flexShrink: 0,
+                          position: "relative",
+                        }}
+                      />
 
                       <Box sx={{ gridArea: "title", display: "flex", flexDirection: "column", gap: 0.25, minWidth: 0, position: "relative" }}>
                         <Typography variant="labelCaps" sx={{ color: tokens.inkSoft }}>
@@ -1506,6 +1511,13 @@ export default function TripTimeline({ tripId }: TripTimelineProps) {
             tripId={detail.trip.id}
             tripName={detail.trip.name}
             onClose={() => setShareOpen(false)}
+          />
+          {/* Here and not in the trip action, which is remounted when the layout changes (Story 17.2). */}
+          <OfflineSaveDialog
+            key={`offline-save-${offlineSaveDialogKey}`}
+            open={offlineSaveOpen}
+            tripId={detail.trip.id}
+            onClose={() => setOfflineSaveOpen(false)}
           />
         </>
       )}

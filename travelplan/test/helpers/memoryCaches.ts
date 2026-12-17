@@ -3,7 +3,7 @@ import { vi } from "vitest";
 /**
  * Story 17.1. An in-memory `CacheStorage` for the offline suites (neither jsdom nor Node has one). `match`
  * honours `Vary` unless `ignoreVary` is set, because that difference decides whether the worker finds its page.
- * `quotaExceeded` makes every `put` fail the way a full device does.
+ * `quotaExceeded` makes every `put` fail the way a full device does, `quotaExceededFor` only those it names.
  */
 
 const ORIGIN = "http://localhost";
@@ -37,7 +37,7 @@ export class MemoryCache {
   async put(key: RequestInfo | URL, response: Response) {
     // Like a real cache: the body is read first, and only a complete one is stored.
     const body = await response.clone().arrayBuffer();
-    if (this.storage.quotaExceeded) throw new DOMException("Quota exceeded", "QuotaExceededError");
+    if (this.storage.quotaExceeded || this.storage.quotaExceededFor(toUrl(key))) throw new DOMException("Quota exceeded", "QuotaExceededError");
     const stored = new Response(body, { status: response.status, headers: response.headers });
     const url = toUrl(key);
     this.entries = this.entries.filter((entry) => entry.url !== url);
@@ -58,6 +58,7 @@ export class MemoryCache {
 
 export class MemoryCacheStorage {
   quotaExceeded = false;
+  quotaExceededFor: (url: string) => boolean = () => false;
   readonly store = new Map<string, MemoryCache>();
 
   async has(name: string) {

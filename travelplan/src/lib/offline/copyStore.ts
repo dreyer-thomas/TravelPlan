@@ -5,7 +5,17 @@ import {
   OFFLINE_TRIPS_CACHE,
   OFFLINE_TRIP_KEY_PREFIX,
 } from "@/lib/offline/config";
-import type { StoredCopy, TripOfflineBundle } from "@/lib/offline/tripBundle";
+import {
+  chosenFiles,
+  deleteAllFiles,
+  deleteFilesExcept,
+  deleteFilesOfOtherTrips,
+  deleteTripFiles,
+  filesToKeep,
+  notifyFilesChanged,
+  putFile,
+} from "@/lib/offline/fileStore";
+import type { FileChoice, FilePause, OfflineFile, StoredCopy, TripOfflineBundle } from "@/lib/offline/tripBundle";
 
 /**
  * Story 17.1 (FR62). The saved trips on this device, in Cache Storage: one entry per trip plus one `meta`
@@ -13,6 +23,9 @@ import type { StoredCopy, TripOfflineBundle } from "@/lib/offline/tripBundle";
  *
  * "Check, then write" and every deletion run under one lock shared by all tabs. Never hold it during a
  * request, or signing out would wait for a hanging refresh.
+ *
+ * Story 17.2: the files of a trip (`fileStore.ts`) are written and deleted only from here, under the same lock.
+ * So no file can arrive after its copy was deleted, and no deletion of a copy leaves its files behind.
  */
 
 const LOCK_NAME = "travelplan-offline";
@@ -63,9 +76,10 @@ const openExisting = async (): Promise<Cache | null> => {
   return caches.open(OFFLINE_TRIPS_CACHE);
 };
 
-const put = async (cache: Cache, key: string, body: unknown, headers: Record<string, string> = {}) => {
+/** Runs a write and gives a full device its own error. */
+const withQuotaError = async (write: () => Promise<void>) => {
   try {
-    await cache.put(key, new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", ...headers } }));
+    await write();
   } catch (error) {
     if ((error as { name?: string } | null)?.name === "QuotaExceededError") {
       throw new OfflineStorageFullError();
@@ -73,6 +87,11 @@ const put = async (cache: Cache, key: string, body: unknown, headers: Record<str
     throw error;
   }
 };
+
+const put = (cache: Cache, key: string, body: unknown, headers: Record<string, string> = {}) =>
+  withQuotaError(() =>
+    cache.put(key, new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json", ...headers } })),
+  );
 
 const readMeta = async (cache: Cache): Promise<Meta> => {
   try {
@@ -88,7 +107,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** Whether `value` is a complete bundle of this trip in this format. */
 export const isTripOfflineBundle = (value: unknown, tripId: string): value is TripOfflineBundle => {
   if (!isRecord(value) || value.formatVersion !== OFFLINE_FORMAT_VERSION) return false;
-  const { accountId, generatedAt, summary, trip, packing, bucketList, media } = value;
+  const { accountId, generatedAt, summary, trip, packing, bucketList, media, files, filesUnavailable } = value;
   if (typeof accountId !== "string" || !accountId) return false;
   if (typeof generatedAt !== "string" || Number.isNaN(Date.parse(generatedAt))) return false;
   if (!isRecord(summary) || summary.id !== tripId) return false;
@@ -96,6 +115,8 @@ export const isTripOfflineBundle = (value: unknown, tripId: string): value is Tr
   if (!isRecord(packing) || !Array.isArray(packing.items)) return false;
   if (bucketList !== null && !(isRecord(bucketList) && Array.isArray(bucketList.items))) return false;
   if (!isRecord(media)) return false;
+  if (files !== undefined && !Array.isArray(files)) return false;
+  if (filesUnavailable !== undefined && !Array.isArray(filesUnavailable)) return false;
   return trip.days.every((day: unknown) => {
     const dayMedia = isRecord(day) && typeof day.id === "string" ? media[day.id] : undefined;
     return isRecord(dayMedia) && "stay" in dayMedia && isRecord(dayMedia.items);
@@ -192,6 +213,9 @@ export const writeFirstCopy = async (copy: StoredCopy, deletionsAtStart: number)
     const meta = await readMeta(cache);
     if (meta.deletions !== deletionsAtStart) return "discarded";
     if (meta.accountId !== null && meta.accountId !== copy.bundle.accountId) return "discarded";
+    const tripId = copy.bundle.summary.id;
+    const existing = await readEntry(cache, tripKey(tripId), tripId);
+    if (existing && existing.accountId !== copy.bundle.accountId) await deleteTripFiles(tripId);
     await writeCopy(cache, copy);
     return "written";
   });
@@ -209,6 +233,9 @@ const isNewerThan = (entry: CopyEntry, copy: StoredCopy): boolean => {
 /**
  * Replaces an existing copy of the same account. Never creates one: it may have been deleted meanwhile. Nor
  * does it replace a newer one, which another tab may have written while this answer was on its way.
+ *
+ * The user's choice and a pause come from the entry found here, inside the lock, never from `copy`: they may
+ * have changed while the answer was on its way.
  */
 export const writeRefreshedCopy = async (copy: StoredCopy): Promise<WriteResult> => {
   const tripId = copy.bundle.summary.id;
@@ -217,47 +244,156 @@ export const writeRefreshedCopy = async (copy: StoredCopy): Promise<WriteResult>
     const existing = cache ? await readEntry(cache, tripKey(tripId), tripId) : null;
     if (!cache || !existing || existing.accountId !== copy.bundle.accountId) return "discarded";
     if (isNewerThan(existing, copy)) return "discarded";
-    await writeCopy(cache, copy);
+    const { choice, paused } = existing.state === "ok" ? existing.copy : {};
+    await writeCopy(cache, {
+      bundle: copy.bundle,
+      language: copy.language,
+      ...(choice && { choice }),
+      ...(paused && { paused }),
+    });
     return "written";
   });
   if (result === "written") notifyChange();
   return result;
 };
 
+// --- Files (Story 17.2) -----------------------------------------------------------------------------------
+
+/** The readable copy of this trip, if it still belongs to this account. Call it under the lock. */
+const readOwnCopy = async (cache: Cache | null, tripId: string, accountId: string): Promise<StoredCopy | null> => {
+  const entry = cache ? await readEntry(cache, tripKey(tripId), tripId) : null;
+  return entry?.state === "ok" && entry.accountId === accountId ? entry.copy : null;
+};
+
+/** Under the lock. Answers whether something was removed. */
+const deleteFilesNotWantedBy = async (copy: StoredCopy): Promise<boolean> => {
+  const keep = filesToKeep(copy);
+  return keep ? deleteFilesExcept(copy.bundle.summary.id, keep) : false;
+};
+
+const changeCopy = async (
+  tripId: string,
+  accountId: string,
+  change: (copy: StoredCopy) => StoredCopy,
+): Promise<WriteResult> => {
+  let filesRemoved = false;
+  const result = await withLock<WriteResult>(async () => {
+    const cache = await openExisting();
+    const copy = await readOwnCopy(cache, tripId, accountId);
+    if (!cache || !copy) return "discarded";
+    const changed = change(copy);
+    try {
+      await writeCopy(cache, changed);
+    } catch (error) {
+      // On a full device even this small entry may not fit. What the change no longer wants makes room for it.
+      if (!(error instanceof OfflineStorageFullError)) throw error;
+      filesRemoved = await deleteFilesNotWantedBy(changed);
+      if (!filesRemoved) throw error;
+      await writeCopy(cache, changed);
+    }
+    return "written";
+  }).finally(() => {
+    if (filesRemoved) void notifyFilesChanged();
+  });
+  if (result === "written") notifyChange();
+  return result;
+};
+
+/** Sets which files the user wants. Also ends a pause: whoever chooses wants the download. */
+export const writeFileChoice = (tripId: string, accountId: string, choice: FileChoice): Promise<WriteResult> =>
+  changeCopy(tripId, accountId, ({ bundle, language }) => ({ bundle, language, choice }));
+
+export const writeFilePause = (tripId: string, accountId: string, paused: FilePause | null): Promise<WriteResult> =>
+  changeCopy(tripId, accountId, ({ bundle, language, choice }) => ({
+    bundle,
+    language,
+    ...(choice && { choice }),
+    ...(paused && { paused }),
+  }));
+
+/**
+ * Stores one downloaded file, but only if the copy still exists, belongs to the same account, and its list and
+ * choice *now* still contain the file in this version. Throws `OfflineStorageFullError`.
+ */
+export const writeCopyFile = (
+  tripId: string,
+  accountId: string,
+  file: OfflineFile,
+  body: BodyInit,
+): Promise<WriteResult> =>
+  withLock<WriteResult>(async () => {
+    const copy = await readOwnCopy(await openExisting(), tripId, accountId);
+    const wanted = copy && chosenFiles(copy).some(({ path, version }) => path === file.path && version === file.version);
+    if (!wanted) return "discarded";
+    await withQuotaError(() => putFile(tripId, file, body));
+    return "written";
+  });
+
+/** Deletes the stored files the copy does not want any more: not chosen, or no longer named by the plan. */
+export const deleteUnwantedFiles = async (tripId: string, accountId: string): Promise<void> => {
+  const removed = await withLock(async () => {
+    const copy = await readOwnCopy(await openExisting(), tripId, accountId);
+    return copy ? deleteFilesNotWantedBy(copy) : false;
+  });
+  if (removed) void notifyFilesChanged();
+};
+
+/** Files without a copy can never be opened, and nobody could say whose they are. */
+export const deleteOrphanedFiles = async (): Promise<void> => {
+  const removed = await withLock(async () => {
+    const cache = await openExisting();
+    return deleteFilesOfOtherTrips(cache ? (await readEntries(cache)).map((entry) => entry.tripId) : []);
+  });
+  if (removed) void notifyFilesChanged();
+};
+
 // --- Deleting ---------------------------------------------------------------------------------------------
 
 /** `onlyIfAccountId`: leave the entry alone if it belongs to another account by now. */
 export const deleteCopy = async (tripId: string, onlyIfAccountId?: string | null): Promise<void> => {
-  await withLock(async () => {
+  const filesRemoved = await withLock(async () => {
     const cache = await openExisting();
-    if (!cache) return;
     if (onlyIfAccountId !== undefined) {
-      const existing = await readEntry(cache, tripKey(tripId), tripId);
-      if (existing?.accountId !== onlyIfAccountId) return;
+      const existing = cache ? await readEntry(cache, tripKey(tripId), tripId) : null;
+      if (existing?.accountId !== onlyIfAccountId) return false;
     }
-    await cache.delete(tripKey(tripId));
+    await cache?.delete(tripKey(tripId));
+    return deleteTripFiles(tripId);
   });
   notifyChange();
+  if (filesRemoved) void notifyFilesChanged();
+};
+
+/** The trips and the counter. Without a cache there is nothing to delete and nothing to count. */
+const deleteAllTrips = async () => {
+  const cache = await openExisting();
+  if (!cache) return;
+  try {
+    const meta = await readMeta(cache);
+    for (const request of await cache.keys()) {
+      if (new URL(request.url).pathname.startsWith(OFFLINE_TRIP_KEY_PREFIX)) await cache.delete(request);
+    }
+    await put(cache, OFFLINE_META_KEY, { deletions: meta.deletions + 1, accountId: null } satisfies Meta);
+  } catch {
+    // The counter could not be raised. Without the cache, a save still on its way writes nothing either.
+    await caches.delete(OFFLINE_TRIPS_CACHE);
+  }
 };
 
 export const deleteAllCopies = async (): Promise<void> => {
+  let filesRemoved = false;
   try {
     await withLock(async () => {
-      const cache = await openExisting();
-      if (!cache) return;
       try {
-        const meta = await readMeta(cache);
-        for (const request of await cache.keys()) {
-          if (new URL(request.url).pathname.startsWith(OFFLINE_TRIP_KEY_PREFIX)) await cache.delete(request);
-        }
-        await put(cache, OFFLINE_META_KEY, { deletions: meta.deletions + 1, accountId: null } satisfies Meta);
-      } catch {
-        // The counter could not be raised. Without the cache, a save still on its way writes nothing either.
-        await caches.delete(OFFLINE_TRIPS_CACHE);
+        await deleteAllTrips();
+      } finally {
+        // Also if the trips are missing or cannot be read.
+        filesRemoved = await deleteAllFiles();
       }
     });
   } finally {
     notifyChange();
+    if (filesRemoved) void notifyFilesChanged();
   }
 };
 
@@ -267,6 +403,7 @@ export const deleteAllCopies = async (): Promise<void> => {
  */
 export const deleteForeignCopies = async (accountId: string): Promise<boolean> => {
   let removed = false;
+  let filesRemoved = false;
   try {
     await withLock(async () => {
       const cache = await openExisting();
@@ -275,6 +412,7 @@ export const deleteForeignCopies = async (accountId: string): Promise<boolean> =
         if (entry.accountId !== accountId) {
           await cache.delete(tripKey(entry.tripId));
           removed = true;
+          if (await deleteTripFiles(entry.tripId)) filesRemoved = true;
         }
       }
       const meta = await readMeta(cache);
@@ -282,6 +420,7 @@ export const deleteForeignCopies = async (accountId: string): Promise<boolean> =
     });
   } finally {
     if (removed) notifyChange();
+    if (filesRemoved) void notifyFilesChanged();
   }
   return removed;
 };

@@ -8,7 +8,7 @@ import { getAuthMenuItems, type AuthMenuActionKey } from "@/lib/navigation/authM
 import LanguageSwitcherMenuItem from "@/components/LanguageSwitcherMenuItem";
 import type { Language } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
-import { refreshCopies, removeAllCopies } from "@/lib/offline/copySync";
+import { refreshCopiesForLanguage, removeAllCopies } from "@/lib/offline/copySync";
 
 type HeaderMenuProps = {
   isAuthenticated: boolean;
@@ -205,7 +205,7 @@ export default function HeaderMenu({ isAuthenticated, isAdmin = false }: HeaderM
     const saved = await persistLanguage(value);
     router.refresh();
     // Story 17.1 (AC 13): offline copies appear in the language they were saved in, so save them again.
-    if (saved && authState) void refreshCopies(value, { force: true }).catch(() => undefined);
+    if (saved && authState) void refreshCopiesForLanguage(value).catch(() => undefined);
   };
 
   const handleLogout = async () => {

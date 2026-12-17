@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Box, Dialog, IconButton, Typography } from "@mui/material";
+import { Dialog, IconButton, Typography } from "@mui/material";
+import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import TripPicture from "@/components/features/offline/TripPicture";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -212,9 +214,13 @@ export default function FullscreenPhotoViewer({ open, images, startIndex, onClos
             opened with — `current.alt`, re-read on every page. No `loading="lazy"`: the viewer's
             image is the thing the user just asked for.
           */}
-          <Box
-            component="img"
+          {/* Offline a photo that is not on the device keeps its place in the collection: the caller's index
+              counts all of them (Story 17.2). */}
+          <TripPicture
             key={current.key}
+            placeholder={
+              <OfflineMediaPlaceholder showReason name={current.alt} sx={{ width: 240, maxWidth: "100%", height: 160, fontSize: 14 }} />
+            }
             src={current.imageUrl}
             alt={current.alt}
             sx={{

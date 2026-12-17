@@ -1,6 +1,10 @@
+---
+baseline_commit: e358a5af1ec16a8d39ce5b86b38c0def3df0c931
+---
+
 # Story 17.2: Tickets and Photos Offline Too
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -74,41 +78,68 @@ Each of these points breaks the feature if missed:
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1: the file list on the server** (AC 2)
-  - [ ] Move `weakEtagFor` from `src/app/uploads/[...path]/route.ts` to a shared server module, so the list's version and the route's `ETag` cannot drift. The route's behaviour stays the same.
-  - [ ] New server module `src/lib/trips/offlineFiles.ts`: collects the files from the finished parts of the bundle and reads their sizes. Rules in the Dev Notes.
-  - [ ] Add `files` to the bundle. `OFFLINE_FORMAT_VERSION` stays 1.
+- [x] **Task 1: the file list on the server** (AC 2)
+  - [x] Move `weakEtagFor` from `src/app/uploads/[...path]/route.ts` to a shared server module, so the list's version and the route's `ETag` cannot drift. The route's behaviour stays the same.
+  - [x] New server module `src/lib/trips/offlineFiles.ts`: collects the files from the finished parts of the bundle and reads their sizes. Rules in the Dev Notes.
+  - [x] Add `files` to the bundle. `OFFLINE_FORMAT_VERSION` stays 1.
 
-- [ ] **Task 2: the file store** (AC 5, 8, 9, 10)
-  - [ ] `src/lib/offline/fileStore.ts`: one cache per trip; list, read, write, delete.
-  - [ ] Extend `copyStore.ts`: choice and pause in the stored copy; the choice survives a refresh; every deletion also deletes the files, under the same lock.
-  - [ ] Extend `signature()` in `useTripCopies.ts`.
+- [x] **Task 2: the file store** (AC 5, 8, 9, 10)
+  - [x] `src/lib/offline/fileStore.ts`: one cache per trip; list, read, write, delete.
+  - [x] Extend `copyStore.ts`: choice and pause in the stored copy; the choice survives a refresh; every deletion also deletes the files, under the same lock.
+  - [x] Extend `signature()` in `useTripCopies.ts`.
 
-- [ ] **Task 3: the download** (AC 3, 4, 5, 9, 10)
-  - [ ] `src/lib/offline/fileSync.ts`: compare, remove, download, progress, cancel. Rules in the Dev Notes.
-  - [ ] Start it after a save, after a change of the choice, from `OfflineCopyKeeper` after its refresh, and from "Download missing files".
+- [x] **Task 3: the download** (AC 3, 4, 5, 9, 10)
+  - [x] `src/lib/offline/fileSync.ts`: compare, remove, download, progress, cancel. Rules in the Dev Notes.
+  - [x] Start it after a save, after a change of the choice, from `OfflineCopyKeeper` after its refresh, and from "Download missing files".
 
-- [ ] **Task 4: the worker** (AC 7, 11)
-  - [ ] `/uploads/trips/<id>/…` as in "The worker". Pass the cache prefix through `SETTINGS` in `src/app/sw.js/route.ts`.
+- [x] **Task 4: the worker** (AC 7, 11)
+  - [x] `/uploads/trips/<id>/…` as in "The worker". Pass the cache prefix through `SETTINGS` in `src/app/sw.js/route.ts`.
 
-- [ ] **Task 5: the dialog and the trip actions** (AC 1, 3, 4, 5)
-  - [ ] `OfflineSaveDialog` on `DialogShell`, mounted in `TripTimeline` next to the other dialogs, with its open state there. Not inside `OfflineTripAction`: that one is remounted when an iPad is turned (`md`), and the dialog would close.
-  - [ ] `OfflineTripAction`: the states in the Dev Notes. The button with `buttonRef` must exist in every state, so the focus survives (DW-107, and the defect found in the review of 17.1).
+- [x] **Task 5: the dialog and the trip actions** (AC 1, 3, 4, 5)
+  - [x] `OfflineSaveDialog` on `DialogShell`, mounted in `TripTimeline` next to the other dialogs, with its open state there. Not inside `OfflineTripAction`: that one is remounted when an iPad is turned (`md`), and the dialog would close.
+  - [x] `OfflineTripAction`: the states in the Dev Notes. The button with `buttonRef` must exist in every state, so the focus survives (DW-107, and the defect found in the review of 17.1).
 
-- [ ] **Task 6: files on the offline pages** (AC 6, 7, 8)
-  - [ ] Extend the context in `TripReadProvider` with `fileSrc(url)`, and go through the table "Component changes".
-  - [ ] Move `ensureExtension` from `tripDocumentsArchive.ts` (server only, imports `node:fs`) to `documentUploads.ts`. Re-export it from the old place, so its test stays unchanged.
-  - [ ] Opening documents as in the Dev Notes.
+- [x] **Task 6: files on the offline pages** (AC 6, 7, 8)
+  - [x] Extend the context in `TripReadProvider` with `fileSrc(url)`, and go through the table "Component changes".
+  - [x] Move `ensureExtension` from `tripDocumentsArchive.ts` (server only, imports `node:fs`) to `documentUploads.ts`. Re-export it from the old place, so its test stays unchanged.
+  - [x] Opening documents as in the Dev Notes.
 
-- [ ] **Task 7: strings** in `en.ts` and `de.ts`, see the table. Real umlauts.
+- [x] **Task 7: strings** in `en.ts` and `de.ts`, see the table. Real umlauts.
 
-- [ ] **Task 8: documentation**
-  - [ ] `architecture.md`, "Offline copy": the addition D1.
-  - [ ] `EXPERIENCE.md`, rows "Reading offline" and "Trip saved offline": the dialog, the progress, missing files.
-  - [ ] `docs/deployment-guide.md`, "Offline reading and the service worker": saved files are part of the copy, and the emergency switch deletes them too.
+- [x] **Task 8: documentation**
+  - [x] `architecture.md`, "Offline copy": the addition D1.
+  - [x] `EXPERIENCE.md`, rows "Reading offline" and "Trip saved offline": the dialog, the progress, missing files.
+  - [x] `docs/deployment-guide.md`, "Offline reading and the service worker": saved files are part of the copy, and the emergency switch deletes them too.
 
-- [ ] **Task 9: tests and checks** (AC 12), see "Testing". Full suite, typecheck, lint (0 errors), build.
-  - [ ] Browser check against a **production build** in Chromium, with the server up, down and slow: save with both options, cancel, continue after a reload, change the choice, open a PDF and an image, photos on list, overview and day, full-screen view, sign out during a download.
+- [x] **Task 9: tests and checks** (AC 12), see "Testing". Full suite, typecheck, lint (0 errors), build.
+  - [x] Browser check against a **production build** in Chromium, with the server up, down and slow: save with both options, cancel, continue after a reload, change the choice, open a PDF and an image, photos on list, overview and day, full-screen view, sign out during a download.
+
+### Review Findings
+
+bmad-code-review, 2026-12-17 (Blind Hunter, Edge Case Hunter, Acceptance Auditor; baseline `e358a5a`, uncommitted tree).
+
+- [x] [Review][Decision] A second tab does not say that the download runs in the other one (low, AC 3) — It shows "N files are still missing" and *Download missing files*; pressing it finds the run lock taken and ends without a message. If the first tab's run then stops early (connection, cancel), a change left to it waits for the next visit. The story prescribes `ifAvailable`, but not what the second tab shows. Options: (a) a short message "already downloading in another tab"; (b) share progress and cancel across tabs; (c) leave it. **Tommy, 2026-12-17: (a).** Applied: "The download is already running in another tab.", new string `offline.downloadingElsewhere`; it goes away when the other tab's download ends.
+
+- [x] [Review][Patch] A server fault deletes the saved tickets: every read error (disk error, media volume not mounted, folder moved away during a trip import) only shortens `files`, the next refresh stores the short list, the run deletes the files, and the trip counts as complete. The same if `files` is missing after a rollback to 17.1. Report files that the plan names but the server cannot read separately, keep their stored versions, and delete nothing without a list (high, AC 5, 9) [travelplan/src/lib/trips/offlineFiles.ts:30]
+- [x] [Review][Patch] On a full device, leaving out photos can fail: the whole plan entry is rewritten before any file is deleted, and the pause in memory is already lifted. On lack of space, delete the files no longer chosen under the same lock, then write again (medium, AC 4) [travelplan/src/lib/offline/copySync.ts:245]
+- [x] [Review][Patch] "Download missing files" or a changed choice can be lost without a message when it joins a run that has already read the pause, or one that is ending (medium, AC 3) [travelplan/src/lib/offline/fileSync.ts:294]
+- [x] [Review][Patch] "Saving failed" stays on the screen next to "Saved offline" after a later automatic run has completed the files; the guard of 17.1 is gone (medium, AC 5) [travelplan/src/components/features/offline/OfflineTripAction.tsx:175]
+- [x] [Review][Patch] Photos that are not stored show only their name; "Not saved offline" is there only for screen readers. Show it in the full-screen view, and next to the strip if none is stored; 56 px is too small for it (medium, AC 8) [travelplan/src/components/features/offline/OfflineMediaPlaceholder.tsx:43]
+- [x] [Review][Patch] Every error of the share sheet except `AbortError` becomes "Tap again to open", so a permanent one never opens the ticket. Only for `NotAllowedError`; otherwise fall back to the link (medium, AC 6) [travelplan/src/components/features/offline/useShareDocument.ts:61]
+- [x] [Review][Patch] If the server refuses a file (404, 500, wrong size or version), "Download missing files" ends without saying why, however often it is tapped (low, AC 3) [travelplan/src/lib/offline/fileSync.ts:235]
+- [x] [Review][Patch] A pause kept only in memory survives when another tab removes the copy, and then blocks the download of a new save (low, AC 3) [travelplan/src/lib/offline/copySync.ts:173]
+- [x] [Review][Patch] "Not saved offline" stays on a chip or picture after its file has been downloaded again, until the page is opened anew (low, AC 8) [travelplan/src/components/features/offline/TripPicture.tsx:20]
+- [x] [Review][Patch] The refresh after a language change does not compare the files: new ones are missing and deleted ones stay until the next visit (low, AC 9) [travelplan/src/components/HeaderMenu.tsx:208]
+- [x] [Review][Patch] If access was removed and "Download missing files" finds out, the copy goes but the worker stays until the next visit, because the step counts as a running save (low, AC 10) [travelplan/src/lib/offline/copySync.ts:79]
+- [x] [Review][Patch] With several saved trips, signing out ends the first download and can thereby start the next trip's; nothing is stored, but the request goes out (low, AC 10) [travelplan/src/lib/offline/fileSync.ts:363]
+- [x] [Review][Patch] A download that ends after the user clicked on an empty part of the page takes the focus and scrolls back to the button (low) [travelplan/src/components/features/offline/OfflineTripAction.tsx:82]
+- [x] [Review][Patch] A document whose stored file the browser has removed since opens the browser's error page in the new tab; answer with the offline page instead (low, AC 8) [travelplan/src/lib/offline/worker/offlineWorker.js:225]
+- [x] [Review][Patch] Missing tests: emergency switch with stored files; a deletion that overlaps the writing of a file, with locks; the hand-over between tabs; changing the choice when every write fails (low, AC 12) [travelplan/test/offlineFiles.test.ts]
+
+- [x] [Review][Defer] One file that always breaks off stops every run at the same place, so the files after it never arrive [travelplan/src/lib/offline/fileSync.ts:240] — deferred, follows the story's outcome table and needs a file the server can list but not read (DW-460)
+- [x] [Review][Defer] On live pages the worker's 5 s limit covers only the headers, not a body that stalls [travelplan/src/lib/offline/worker/offlineWorker.js:159] — deferred, needs a decision between streaming and buffering (DW-461)
+
+All 15 patches applied 2026-12-17, each with a test that fails without it. Added beyond the Dev Notes: `filesUnavailable` in the bundle (files the plan names but the server cannot read; a stored one stays). Changed behaviour: "Download missing files" says so if the server does not deliver a file; the share sheet falls back to the link after an error that another tap cannot fix.
 
 ## Dev Notes
 
@@ -341,10 +372,89 @@ None of these blocks the start. The default applies unless you say otherwise.
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5)
+
 ### Debug Log References
+
+- Full suite: 284 files, 4893 tests passed (before the story: 281 files, 4787 tests). Typecheck clean, lint 0 errors (80 warnings), production build passes.
+- Key guards checked by removing them once: the "still wanted" and the account check before a file is written, the second comparison after a run, the choice surviving a refresh. Each removal makes a test fail.
+- Browser check: production build in Chromium (1280 px, and 393 px with an iPhone user agent and a simulated share sheet), separate test database and media folder, with a proxy that makes the server slow or takes it down.
+  - Passed: save with both options; cancel (nothing continues after a reload); interrupted download continues after a reload; change the choice both ways; with the server down the pictures on list, overview, day and bucket list, the full-screen view, a PDF and an image in a new tab; a removed file shows "Not saved offline", without broken pictures, and is downloaded again once online; stored pictures on a live page after 5.2 s with slow `/uploads`; sign-out during a download leaves no copy and no file.
+  - iPhone branch: hint and "Save here anyway" in the dialog, share sheet called with name and type, "Tap again to open" after a refusal, image ticket full screen.
 
 ### Completion Notes List
 
-- Ultimate context engine analysis completed - comprehensive developer guide created
+- All tasks done. AC 13 (iPhone and tablet after the deploy) is Tommy's manual check and still open.
+- **Defaults used** for the three questions: image tickets open full screen on iPhone and iPad (D3); documents of bucket-list entries are not saved (D2); the type of the tablet is still unknown.
+- **Found in the browser check and fixed:** when a stored picture was shown after the 5 s limit, the worker left the slow request running. A few such pictures held the browser's connections to the server, and the next page appeared from the offline copy although the server was fast again. The worker now ends the request (`offlineWorker.js`, `answerLiveFile`), with a test.
+- Files the server refuses (404, 500, wrong size or version) are remembered only in the open page. After a reload they are asked for once more.
+- A failed connection is shown as an error only for a download the user started. Lack of space is always shown.
+- Beyond the modules named in the story: `mediaVersion.ts` (shared ETag), `formatFileSize.ts`, and the small helpers `TripPicture`, `useShareDocument`, `useStoredFiles`, `failureKeys`.
+- No new dependency, migration or environment variable.
 
 ### File List
+
+**New**
+
+- `travelplan/src/components/features/offline/OfflineSaveDialog.tsx`
+- `travelplan/src/components/features/offline/TripPicture.tsx`
+- `travelplan/src/components/features/offline/failureKeys.ts`
+- `travelplan/src/components/features/offline/useShareDocument.ts`
+- `travelplan/src/components/features/offline/useStoredFiles.ts`
+- `travelplan/src/lib/offline/fileStore.ts`
+- `travelplan/src/lib/offline/fileSync.ts`
+- `travelplan/src/lib/offline/formatFileSize.ts`
+- `travelplan/src/lib/trips/mediaVersion.ts`
+- `travelplan/src/lib/trips/offlineFiles.ts`
+- `travelplan/test/offlineFiles.test.ts`
+- `travelplan/test/offlineShellFiles.test.tsx`
+- `travelplan/test/tripOfflineFiles.test.ts`
+
+**Modified**
+
+- `_bmad-output/implementation-artifacts/17-2-tickets-and-photos-offline-too.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/implementation-artifacts/deferred-work.md`
+- `_bmad-output/planning-artifacts/architecture.md`
+- `_bmad-output/planning-artifacts/ux-designs/ux-TravelPlan-2026-07-27/EXPERIENCE.md`
+- `docs/deployment-guide.md`
+- `travelplan/src/app/api/trips/[id]/offline/route.ts`
+- `travelplan/src/app/sw.js/route.ts`
+- `travelplan/src/app/uploads/[...path]/route.ts`
+- `travelplan/src/components/features/offline/OfflineCopyKeeper.tsx`
+- `travelplan/src/components/features/offline/OfflineMediaPlaceholder.tsx`
+- `travelplan/src/components/features/offline/OfflineShell.tsx`
+- `travelplan/src/components/features/offline/OfflineTripAction.tsx`
+- `travelplan/src/components/features/offline/TripReadProvider.tsx`
+- `travelplan/src/components/features/offline/useTripCopies.ts`
+- `travelplan/src/components/features/trips/BucketItemThumbnail.tsx`
+- `travelplan/src/components/features/trips/TripDayPlanItemContent.tsx`
+- `travelplan/src/components/features/trips/TripDayView.tsx`
+- `travelplan/src/components/features/trips/TripTimeline.tsx`
+- `travelplan/src/components/features/trips/TripsDashboard.tsx`
+- `travelplan/src/components/HeaderMenu.tsx`
+- `travelplan/src/components/ui/DocChip.tsx`
+- `travelplan/src/components/ui/FullscreenPhotoViewer.tsx`
+- `travelplan/src/i18n/de.ts`
+- `travelplan/src/i18n/en.ts`
+- `travelplan/src/lib/offline/config.ts`
+- `travelplan/src/lib/offline/copyStore.ts`
+- `travelplan/src/lib/offline/copySync.ts`
+- `travelplan/src/lib/offline/platform.ts`
+- `travelplan/src/lib/offline/tripBundle.ts`
+- `travelplan/src/lib/offline/worker/offlineWorker.js`
+- `travelplan/src/lib/trips/documentUploads.ts`
+- `travelplan/src/lib/trips/tripDocumentsArchive.ts`
+- `travelplan/test/helpers/memoryCaches.ts`
+- `travelplan/test/helpers/offlineFixtures.ts`
+- `travelplan/test/offlineMounting.test.tsx`
+- `travelplan/test/offlineOnlineSide.test.tsx`
+- `travelplan/test/offlineShell.test.tsx`
+- `travelplan/test/offlineWorker.test.ts`
+
+## Change Log
+
+| Date | Change |
+|---|---|
+| 2026-12-17 | Story 17.2 implemented: documents and photos of a saved trip on the device, with choice, progress, cancel and continue. Status: review. AC 13 follows the deploy |
+| 2026-12-17 | Code review: 1 decision, 15 patches applied, 2 deferred (DW-460, DW-461), 9 dismissed. 284 files / 4916 tests green, typecheck and lint without errors, production build. Not repeated after the patches: the browser check. Status: done; AC 13 (Tommy's devices) follows the deploy |

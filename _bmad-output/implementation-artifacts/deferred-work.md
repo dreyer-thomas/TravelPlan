@@ -4508,3 +4508,25 @@ severity: low
 summary: `hasCopyFor` only checks that an entry exists. With a damaged entry or one in another format version, a live page that needs more than 5 s is replaced by "The offline copy cannot be read".
 evidence: Not reachable through a format change while `OFFLINE_FORMAT_VERSION` is 1. When it is raised, write the version as a header on the stored response and let the worker compare it.
 status: open
+
+## Deferred from: code review of 17-2-tickets-and-photos-offline-too (2026-12-17)
+
+### DW-460: One file that always breaks off blocks the files after it
+
+source_spec: `_bmad-output/implementation-artifacts/17-2-tickets-and-photos-offline-too.md`
+origin: bmad-code-review of 17-2, 2026-12-17
+location: `travelplan/src/lib/offline/fileSync.ts` (`downloadMissing`)
+severity: low
+summary: A broken-off body or a status such as 403 or 429 stops the whole run, as the story's outcome table says. The order is fixed, so if it is always the same file, every later run stops there and the files after it are never downloaded.
+evidence: Needs a file the server can list but not read. Possible fix: put the failed file last in the next run.
+status: open
+
+### DW-461: The worker's limit for stored files covers only the headers
+
+source_spec: `_bmad-output/implementation-artifacts/17-2-tickets-and-photos-offline-too.md`
+origin: bmad-code-review of 17-2, 2026-12-17
+location: `travelplan/src/lib/offline/worker/offlineWorker.js` (`answerLiveFile`)
+severity: low
+summary: On a live page, if the headers arrive within 5 s and the body then stalls or breaks, the picture or document stays incomplete although a stored version exists. A worker test pins the current behaviour (an answer that came in time is read to its end).
+evidence: A fix has to read the whole body before answering, which gives up streaming for every stored file. The offline copy itself is not affected (`?offline=1`).
+status: open

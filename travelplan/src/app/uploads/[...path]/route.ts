@@ -7,6 +7,7 @@ import { apiError } from "@/lib/errors/apiError";
 import { fail } from "@/lib/http/response";
 import { requireSession } from "@/lib/auth/sessionGuard";
 import { hasTripReadAccess } from "@/lib/auth/tripAccess";
+import { weakEtagFor } from "@/lib/trips/mediaVersion";
 import { getTripUploadDir, isSafeMediaSegment } from "@/lib/trips/uploadPaths";
 
 /**
@@ -104,17 +105,6 @@ const extensionOf = (fileName: string) => {
   const extension = path.extname(fileName).replace(/^\./, "").toLowerCase();
   return extension;
 };
-
-/**
- * Weak validator over size and mtime, which is what `serve-static` derives one from and what Next's
- * own static server was giving these URLs for free until this route took the job.
- *
- * A Route Handler is given neither an `ETag` nor a `304`: `generateEtags` does not reach route
- * handlers, and that is deliberate on Next's side. So "conditional-request behaviour is unchanged"
- * meant implementing it here rather than doing nothing.
- */
-const weakEtagFor = (stats: { size: number; mtimeMs: number }) =>
-  `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
 
 /**
  * Weak comparison, per RFC 9110: `W/` is stripped from both sides before comparing.

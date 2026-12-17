@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   OFFLINE_BUILD_HEADER,
   OFFLINE_CACHE_PREFIX,
+  OFFLINE_FILES_CACHE_PREFIX,
   OFFLINE_LIVE_PARAMETER,
   OFFLINE_READING_ENABLED,
   OFFLINE_SHELL_CACHE_PREFIX,
@@ -40,6 +41,7 @@ export const GET = async () => {
     shellCachePrefix: OFFLINE_SHELL_CACHE_PREFIX,
     tripsCache: OFFLINE_TRIPS_CACHE,
     tripKeyPrefix: OFFLINE_TRIP_KEY_PREFIX,
+    filesCachePrefix: OFFLINE_FILES_CACHE_PREFIX,
     timeoutMs: OFFLINE_TIMEOUT_MS,
     liveParameter: OFFLINE_LIVE_PARAMETER,
     filesNeverChange: process.env.NODE_ENV !== "development",

@@ -279,6 +279,11 @@ it. It shows the offline page (`/offline`) when a trip page cannot be loaded: no
 5 seconds, or `502`, `503` and `504`. A deploy therefore shows saved trips as "offline" while the service is
 stopped. That is intended.
 
+Since Story 17.2 the trip's documents and, if the user wants them, its photos are saved with it. They are part of
+the copy: whatever deletes the copy (sign-out, another account, removed access, the emergency switch) deletes
+them too. The app downloads them through the normal `/uploads` addresses with the user's session, so a trip with
+many files causes a series of ordinary requests after it was saved. Nothing has to be configured for that.
+
 Nothing has to be set up. Each build has its own build id in `/sw.js`, so browsers fetch the new offline page
 by themselves the next time the app is used.
 
@@ -309,7 +314,7 @@ its worker keeps the old one running. The worker has to be replaced by one that 
    ```
 
 Every device then switches itself off the next time it opens TravelPlan with a connection: the browser
-fetches the new `/sw.js`, which deletes all offline copies and unregisters itself. The app no longer offers to
+fetches the new `/sw.js`, which deletes all offline copies with their documents and photos, and unregisters itself. The app no longer offers to
 save trips. Nothing on the server is affected, and the users' trips are not touched; only the copies on the
 devices are gone. A device that stays offline keeps its copy until it is online again.
 

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OFFLINE_TRIP_KEY_PREFIX, OFFLINE_TRIPS_CACHE } from "@/lib/offline/config";
+import { OFFLINE_FILES_CACHE_PREFIX, OFFLINE_TRIP_KEY_PREFIX, OFFLINE_TRIPS_CACHE } from "@/lib/offline/config";
 import { MemoryCacheStorage } from "./helpers/memoryCaches";
 
 /**
@@ -14,14 +14,17 @@ const HTML =
 const FILES = ["/_next/static/chunks/a.js?dpl=1", "/_next/static/chunks/b.js"];
 const SHELL = "travelplan-offline-shell-build-1";
 
-type FakeRequest = { url: string; method: string; mode: string; headers: Headers };
+type FakeRequest = { url: string; method: string; mode: string; destination: string; headers: Headers; signal: AbortSignal };
 type Listener = (event: Record<string, unknown>) => void;
 
-const request = (path: string, init: { method?: string; mode?: string; headers?: Record<string, string> } = {}): FakeRequest => ({
+const request = (path: string, init: { method?: string; mode?: string; destination?: string; headers?: Record<string, string>; signal?: AbortSignal } = {}): FakeRequest => ({
   url: new URL(path, "http://localhost").href,
   method: init.method ?? "GET",
   mode: init.mode ?? "cors",
+  // Empty for a `fetch` by a page, as in a browser.
+  destination: init.destination ?? "",
   headers: new Headers(init.headers),
+  signal: init.signal ?? new AbortController().signal,
 });
 const navigation = (path: string) => request(path, { mode: "navigate" });
 const data = (path: string, headers: Record<string, string> = {}) => request(path, { headers: { RSC: "1", ...headers } });
@@ -51,6 +54,7 @@ const startWorker = async (storage = new MemoryCacheStorage()) => {
     Response,
     URL,
     Promise,
+    AbortController,
     // Looked up on each call, so fake timers work.
     Date: { now: () => Date.now() },
     setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
@@ -430,7 +434,7 @@ describe("the emergency switch", () => {
       OFFLINE_READING_ENABLED: false,
     }));
     const storage = new MemoryCacheStorage();
-    for (const name of [SHELL, OFFLINE_TRIPS_CACHE, "something-else"]) await storage.open(name);
+    for (const name of [SHELL, OFFLINE_TRIPS_CACHE, `${OFFLINE_FILES_CACHE_PREFIX}saved`, "something-else"]) await storage.open(name);
     const worker = await startWorker(storage);
     expect(worker.listeners.has("fetch")).toBe(false);
     await worker.runLifecycle("install");
@@ -438,5 +442,134 @@ describe("the emergency switch", () => {
     expect(worker.self.skipWaiting).toHaveBeenCalledOnce();
     expect(await storage.keys()).toEqual(["something-else"]);
     expect(worker.self.registration.unregister).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the offline worker: documents and photos (Story 17.2)", () => {
+  const TICKET = "/uploads/trips/saved/days/d/t.pdf";
+  const PHOTO = "/uploads/trips/saved/hero.jpg";
+  const image = (path: string, headers?: Record<string, string>) => request(path, { mode: "no-cors", destination: "image", headers });
+  const withFiles = async () => {
+    const worker = await installed();
+    const cache = await worker.storage.open(`${OFFLINE_FILES_CACHE_PREFIX}saved`);
+    for (const path of [TICKET, PHOTO]) await cache.put(path, new Response(`stored ${path}`, { headers: { Vary: "Cookie" } }));
+    return worker;
+  };
+  const textOf = async (answer: Promise<Response> | null) => (await answer!).text();
+
+  it.each([
+    ["a picture", image(`${PHOTO}?v=1&offline=1`), PHOTO],
+    ["a document in a new tab", navigation(`${TICKET}?offline=1`), TICKET],
+  ])("answers %s with ?offline=1 from the device, without the network", async (_name, sent, path) => {
+    const worker = await withFiles();
+    expect(await textOf(worker.send(sent))).toBe(`stored ${path}`);
+    expect(worker.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the app's page instead of the browser's error for a document that is gone, without a connection", async () => {
+    const worker = await withFiles();
+    const shell = await textOf(worker.send(navigation("/trips?offline=1")));
+    worker.fetchMock.mockRejectedValue(new TypeError("offline"));
+    expect(await textOf(worker.send(navigation("/uploads/trips/saved/gone.pdf?offline=1")))).toBe(shell);
+    await expect(worker.send(image("/uploads/trips/saved/gone.jpg?offline=1"))).rejects.toThrow("offline");
+  });
+
+  it("asks the network for ?offline=1 when the file is not stored, or the storage is broken", async () => {
+    const worker = await withFiles();
+    worker.fetchMock.mockImplementation(async () => new Response("live"));
+    expect(await textOf(worker.send(image("/uploads/trips/saved/other.jpg?offline=1")))).toBe("live");
+    expect(await textOf(worker.send(image("/uploads/trips/unsaved/a.jpg?offline=1")))).toBe("live");
+    expect(await worker.storage.keys()).not.toContain(`${OFFLINE_FILES_CACHE_PREFIX}unsaved`);
+    vi.spyOn(worker.storage, "has").mockRejectedValue(new Error("broken"));
+    expect(await textOf(worker.send(image(`${PHOTO}?offline=1`)))).toBe("live");
+  });
+
+  it.each([
+    ["a picture", image(`${PHOTO}?v=1`), PHOTO],
+    ["an opened document", navigation(TICKET), TICKET],
+  ])("gives a live page the server's answer for %s, and the stored file only if that fails", async (_name, sent, path) => {
+    const worker = await withFiles();
+    for (const status of [200, 304, 401, 403, 404, 500]) {
+      const live = new Response(null, { status });
+      worker.fetchMock.mockResolvedValueOnce(live);
+      expect(await worker.send(sent)).toBe(live);
+    }
+    for (const status of [502, 503, 504]) {
+      worker.fetchMock.mockResolvedValueOnce(new Response("", { status }));
+      expect(await textOf(worker.send(sent))).toBe(`stored ${path}`);
+    }
+    worker.fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    expect(await textOf(worker.send(sent))).toBe(`stored ${path}`);
+  });
+
+  it("waits 5 seconds for a stored file, and without a limit for any other", async () => {
+    const worker = await withFiles();
+    vi.useFakeTimers();
+    worker.fetchMock.mockImplementation(never);
+    let stored: string | null = null;
+    let other: string | null = null;
+    void textOf(worker.send(image(PHOTO))).then((text) => (stored = text));
+    void textOf(worker.send(image("/uploads/trips/saved/other.jpg"))).then((text) => (other = text));
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(stored).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(stored).toBe(`stored ${PHOTO}`);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(other).toBeNull();
+  });
+
+  // Otherwise a few slow pictures hold all connections to the server, and the next page cannot be loaded.
+  it("gives up the request once the stored file is shown, or when the page gives it up", async () => {
+    const worker = await withFiles();
+    vi.useFakeTimers();
+    worker.fetchMock.mockImplementation(never);
+    const signalOf = (call: number) => worker.fetchMock.mock.calls[call][1]!.signal!;
+    const shown = textOf(worker.send(image(PHOTO)));
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(signalOf(0).aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await shown).toBe(`stored ${PHOTO}`);
+    expect(signalOf(0).aborted).toBe(true);
+
+    const page = new AbortController();
+    void worker.send(request(PHOTO, { mode: "no-cors", destination: "image", signal: page.signal }));
+    await vi.advanceTimersByTimeAsync(100);
+    page.abort();
+    expect(signalOf(1).aborted).toBe(true);
+
+    // An answer that came in time must be read to its end.
+    worker.fetchMock.mockResolvedValueOnce(new Response("live"));
+    expect(await textOf(worker.send(image(PHOTO)))).toBe("live");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signalOf(2).aborted).toBe(false);
+  });
+
+  it("passes failures through when the file is not stored", async () => {
+    const worker = await withFiles();
+    const sent = image("/uploads/trips/saved/other.jpg");
+    worker.fetchMock.mockResolvedValueOnce(new Response("", { status: 503 }));
+    expect((await worker.send(sent)!).status).toBe(503);
+    worker.fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await expect(worker.send(sent)).rejects.toThrow("offline");
+  });
+
+  it.each([
+    // Otherwise an old stored file would come back as the new one.
+    ["the app's own download", request(TICKET)],
+    ["a part of a file", image(PHOTO, { Range: "bytes=0-1" })],
+    ["a part of an opened file", request(TICKET, { mode: "navigate", headers: { Range: "bytes=0-1" } })],
+    ["a write", request(TICKET, { method: "POST" })],
+    ["a file outside a trip", image("/uploads/other/a.jpg")],
+  ])("leaves %s alone", async (_name, sent) => {
+    const worker = await withFiles();
+    expect(worker.send(sent)).toBeNull();
+  });
+
+  it("does not let a failed picture change how the next page is answered", async () => {
+    const worker = await withFiles();
+    worker.fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await worker.send(image(PHOTO));
+    worker.fetchMock.mockResolvedValueOnce(new Response("live page"));
+    expect(await textOf(worker.send(navigation("/trips/saved")))).toBe("live page");
   });
 });

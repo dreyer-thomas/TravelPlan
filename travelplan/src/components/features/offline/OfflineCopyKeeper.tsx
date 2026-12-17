@@ -9,12 +9,13 @@ import { removeAddressParameter } from "@/lib/offline/addressParameter";
 import { OFFLINE_LIVE_PARAMETER, OFFLINE_READING_ENABLED } from "@/lib/offline/config";
 import { isConnectionPoor, resetConnectionMonitor, subscribeToConnection } from "@/lib/offline/connectionMonitor";
 import { claimCopiesForAccount, reconcileWorker, refreshCopies, removeAllCopies } from "@/lib/offline/copySync";
+import { startFileRuns } from "@/lib/offline/fileSync";
 import { parseOfflineRoute } from "@/lib/offline/offlineRoute";
 import { isOfflineReadingSupported } from "@/lib/offline/platform";
 
 /**
  * Story 17.1. On every live page of a signed-in user: keeps this device's offline copies theirs (AC 11) and
- * fresh (AC 9), keeps worker and copies consistent, and offers the copy while the connection is poor (AC 8).
+ * fresh (AC 9), continues missing files (Story 17.2), keeps worker and copies consistent, and offers the copy while the connection is poor (AC 8).
  * On a device without copies it does nothing.
  *
  * Never mounted without a session, and a session that expires deletes nothing: the copy must outlive it.
@@ -49,6 +50,8 @@ export default function OfflineCopyKeeper({ accountId }: { accountId: string }) 
           // Without a connection the worker cannot be checked; what is there stays.
           await reconcileWorker().catch(() => undefined);
           await refreshCopies(languageRef.current, { accountId });
+          // Not awaited: a download can take minutes, and the next refresh must not wait for it.
+          void startFileRuns(accountId).catch(() => undefined);
         }
       } catch {
         // Nothing to show: the copies stay as they are, and the next visit tries again.

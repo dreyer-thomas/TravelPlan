@@ -8,7 +8,7 @@ export const isOfflineReadingSupported = (): boolean =>
   Boolean(navigator.serviceWorker) &&
   typeof caches !== "undefined";
 
-const isIosDevice = (): boolean =>
+export const isIosDevice = (): boolean =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   // iPadOS calls itself a Mac; no Mac has a touch screen.
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);

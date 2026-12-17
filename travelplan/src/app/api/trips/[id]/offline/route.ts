@@ -21,6 +21,7 @@ import {
   toStayDocumentWire,
   toStayImageWire,
 } from "@/lib/trips/mediaWire";
+import { listOfflineFiles } from "@/lib/trips/offlineFiles";
 import { toTripDetailWire, toTripSummaryWire } from "@/lib/trips/tripWire";
 
 export const runtime = "nodejs";
@@ -91,15 +92,20 @@ export const GET = async (request: NextRequest, context: RouteContext) => {
       };
     }
 
+    const parts: Pick<TripOfflineBundle, "trip" | "bucketList" | "media"> = {
+      trip: toTripDetailWire(trip, userId),
+      bucketList: bucketList ? { items: bucketList.map(toBucketListItemWire) } : null,
+      media,
+    };
     const bundle: TripOfflineBundle = {
       formatVersion: OFFLINE_FORMAT_VERSION,
       generatedAt,
       accountId: userId,
       summary: toTripSummaryWire(summary),
-      trip: toTripDetailWire(trip, userId),
       packing: { accessRole: packing.accessRole, items: packing.items.map(toPackingItemWire) },
-      bucketList: bucketList ? { items: bucketList.map(toBucketListItemWire) } : null,
-      media,
+      ...parts,
+      // From the finished parts, so the list holds nothing this role does not receive anyway (Story 17.2).
+      ...(await listOfflineFiles(tripId, parts)),
     };
     return ok(bundle, { headers: { "Cache-Control": "no-store" } });
   } catch {

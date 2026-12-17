@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import OfflineNotice from "@/components/features/offline/OfflineNotice";
 import { OfflineTripReadProvider } from "@/components/features/offline/TripReadProvider";
+import { useStoredFiles } from "@/components/features/offline/useStoredFiles";
 import { useTripCopies } from "@/components/features/offline/useTripCopies";
 import TripCostOverview from "@/components/features/trips/TripCostOverview";
 import TripDayView from "@/components/features/trips/TripDayView";
@@ -248,7 +249,8 @@ export default function OfflineShell() {
   const pathname = usePathname();
   const { language: pageLanguage } = useI18n();
   const entries = useTripCopies();
-  const ready = entries !== null;
+  const files = useStoredFiles(entries && entries.map((entry) => entry.tripId));
+  const ready = entries !== null && files !== null;
   const route = useMemo(() => parseOfflineRoute(pathname ?? "/"), [pathname]);
   const copies = useMemo(() => (entries ?? []).flatMap((entry) => (entry.state === "ok" ? [entry.copy] : [])), [entries]);
 
@@ -269,11 +271,11 @@ export default function OfflineShell() {
     removeAddressParameter(OFFLINE_LIVE_PARAMETER);
   }, [ready]);
 
-  if (entries === null) return <OfflineShellSkeleton />;
+  if (entries === null || files === null) return <OfflineShellSkeleton />;
 
   return (
     <I18nProvider key={language} initialLanguage={language}>
-      <OfflineTripReadProvider copies={copies}>
+      <OfflineTripReadProvider copies={copies} files={files}>
         <Box onClickCapture={handleLinkClick} sx={{ minHeight: "100vh" }}>
           <OfflineNotice asOf={tripCopy?.bundle.generatedAt ?? oldestDate(copies)} onRetry={tryAgain} onLoadLive={loadLiveData} />
           <OfflineHeader />

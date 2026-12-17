@@ -12,6 +12,16 @@ export type OfflineDayMedia = {
   items: { images: ItemImageWire[]; documents: ItemDocumentWire[] };
 };
 
+/** Story 17.2. One file the offline pages can show. */
+export type OfflineFile = {
+  /** `/uploads/trips/<tripId>/…`, without a query. */
+  path: string;
+  kind: "document" | "photo";
+  bytes: number;
+  /** The `ETag` of `/uploads` for this file. Changes when a file is replaced under the same address. */
+  version: string;
+};
+
 /** The answer of `GET /api/trips/[id]/offline`: everything the offline pages of one trip show. */
 export type TripOfflineBundle = {
   formatVersion: typeof OFFLINE_FORMAT_VERSION;
@@ -27,7 +37,23 @@ export type TripOfflineBundle = {
   bucketList: { items: BucketListItemWire[] } | null;
   /** One key per day of the trip. */
   media: Record<string, OfflineDayMedia>;
+  /** Missing in copies saved before Story 17.2. */
+  files?: OfflineFile[];
+  /** Named by the plan, but the server cannot read them now. Never downloaded; a stored one is kept. */
+  filesUnavailable?: Pick<OfflineFile, "path" | "kind">[];
 };
 
-/** What the device keeps: the bundle and the language it was saved in. */
-export type StoredCopy = { bundle: TripOfflineBundle; language: Language };
+/** Which files the user wants on the device. */
+export type FileChoice = { documents: boolean; photos: boolean };
+
+/** Why files are not downloaded by themselves: the user stopped it, or the device is full. */
+export type FilePause = "cancelled" | "storage";
+
+/** What the device keeps: the bundle, the language it was saved in, and what the user chose. */
+export type StoredCopy = {
+  bundle: TripOfflineBundle;
+  language: Language;
+  /** Missing means neither documents nor photos (copies saved with Story 17.1). */
+  choice?: FileChoice;
+  paused?: FilePause;
+};

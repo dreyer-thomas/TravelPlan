@@ -5,17 +5,24 @@ import {
   deleteAllCopies,
   deleteCopy,
   deleteForeignCopies,
+  deleteOrphanedFiles,
   isTripOfflineBundle,
   listCopies,
   OfflineStorageFullError,
+  readCopy,
+  writeFileChoice,
   writeFirstCopy,
   writeRefreshedCopy,
   type CopyEntry,
 } from "@/lib/offline/copyStore";
-import type { TripOfflineBundle } from "@/lib/offline/tripBundle";
+import { dropAllFileRuns, dropFileRun, forgetPause, hasRefusedFiles, resumeFiles, startFileRun } from "@/lib/offline/fileSync";
+import type { FileChoice, OfflineFile, TripOfflineBundle } from "@/lib/offline/tripBundle";
 import { ensureWorker, OfflineWorkerError, removeWorker } from "@/lib/offline/workerRegistration";
 
-/** Story 17.1 (FR62). Saving, refreshing and deleting the offline copies, and whose they are. */
+/**
+ * Story 17.1 (FR62). Saving, refreshing and deleting the offline copies, and whose they are. The files of a copy
+ * are downloaded by `fileSync.ts` (Story 17.2), always after the plan is stored.
+ */
 
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -56,6 +63,18 @@ const fetchBundle = async (tripId: string): Promise<FetchedBundle> => {
   }
 };
 
+const toFailure = (kind: Exclude<FetchedBundle["kind"], "bundle">): SaveFailure => (kind === "gone" ? "server" : kind);
+
+export type FileListResult = { ok: true; files: OfflineFile[] } | { ok: false; reason: SaveFailure };
+
+/** What saving this trip would download. Only looks: leaves nothing on the device. */
+export const fetchFileList = async (tripId: string): Promise<FileListResult> => {
+  const fetched = await fetchBundle(tripId);
+  return fetched.kind === "bundle"
+    ? { ok: true, files: fetched.bundle.files ?? [] }
+    : { ok: false, reason: toFailure(fetched.kind) };
+};
+
 /** Not while a save is on its way: its worker comes before its copy. `except`: the save that just failed. */
 const removeWorkerIfUnused = async (except?: string) => {
   const savePending = () => [...saveStates].some(([tripId, state]) => state.pending && tripId !== except);
@@ -84,7 +103,7 @@ const keepWorkerFor = async (tripId: string) => {
   await removeWorkerIfUnused(tripId);
 };
 
-const runSave = async (tripId: string, language: Language): Promise<SaveResult> => {
+const runSave = async (tripId: string, language: Language, choice?: FileChoice): Promise<SaveResult> => {
   let result: SaveResult;
   try {
     const deletionsAtStart = await beginFirstSave();
@@ -92,12 +111,15 @@ const runSave = async (tripId: string, language: Language): Promise<SaveResult> 
     await ensureWorker();
     const fetched = await fetchBundle(tripId);
     if (fetched.kind === "bundle") {
-      const written = await writeFirstCopy({ bundle: fetched.bundle, language }, deletionsAtStart);
+      const written = await writeFirstCopy(
+        { bundle: fetched.bundle, language, ...(choice && { choice }) },
+        deletionsAtStart,
+      );
       // Discarded: signed out, or signed in as somebody else, while this was on its way.
       result = written === "written" ? { ok: true } : { ok: false, reason: "unauthorized" };
       if (written === "written") await keepWorkerFor(tripId);
     } else {
-      result = { ok: false, reason: fetched.kind === "gone" ? "server" : fetched.kind };
+      result = { ok: false, reason: toFailure(fetched.kind) };
     }
   } catch (error) {
     result = { ok: false, reason: toSaveFailure(error) };
@@ -112,7 +134,12 @@ const runSave = async (tripId: string, language: Language): Promise<SaveResult> 
 };
 
 // The state of a save lives here and not in the button, which is remounted when the layout changes.
-export type SaveState = { pending: boolean; failure: SaveFailure | null };
+export type SaveState = {
+  pending: boolean;
+  failure: SaveFailure | null;
+  /** The failure is that of a first save. It means nothing any more once there is a copy. */
+  firstSave?: true;
+};
 const IDLE: SaveState = { pending: false, failure: null };
 const saveStates = new Map<string, SaveState>();
 const saveListeners = new Set<() => void>();
@@ -131,42 +158,114 @@ export const subscribeToSaveState = (listener: () => void): (() => void) => {
   };
 };
 
-/** Saves the trip on this device. A second call while one is running does nothing. */
-export const saveTripOffline = async (tripId: string, language: Language): Promise<SaveResult | null> => {
+/** Removes and downloads files for what the copy says now, and says why if it fails. */
+const startUserFileRun = async (entry: CopyEntry | null): Promise<void> => {
+  if (entry?.state === "ok") await startFileRun(entry.tripId, entry.accountId, { byUser: true });
+};
+
+/**
+ * Saves the trip on this device. A second call while one is running does nothing. Resolves when the plan is
+ * stored; the chosen files follow in the background.
+ */
+export const saveTripOffline = async (
+  tripId: string,
+  language: Language,
+  choice?: FileChoice,
+): Promise<SaveResult | null> => {
   if (getSaveState(tripId).pending) return null;
   setSaveState(tripId, { pending: true, failure: null });
-  const result = await runSave(tripId, language);
-  setSaveState(tripId, { pending: false, failure: result.ok ? null : result.reason });
+  const result = await runSave(tripId, language, choice);
+  // Started before the save is reported as done, so the screen goes from one straight to the other.
+  if (result.ok) forgetPause(tripId);
+  if (result.ok && choice) void startUserFileRun(await readCopy(tripId).catch(() => null));
+  setSaveState(tripId, result.ok ? IDLE : { pending: false, failure: result.reason, firstSave: true });
   return result;
 };
 
-const refreshCopy = async (entry: CopyEntry, language: Language): Promise<void> => {
+/** Answers why the copy could not be refreshed, or `null`. */
+const refreshCopy = async (entry: CopyEntry, language: Language): Promise<SaveFailure | null> => {
   const fetched = await fetchBundle(entry.tripId);
   if (fetched.kind === "bundle") {
     await writeRefreshedCopy({ bundle: fetched.bundle, language });
-  } else if (fetched.kind === "gone") {
+    // Whatever an earlier step failed on is over: the server answered, and the copy could be written.
+    const { pending, failure } = getSaveState(entry.tripId);
+    if (!pending && failure) setSaveState(entry.tripId, IDLE);
+    return null;
+  }
+  if (fetched.kind === "gone") {
+    dropFileRun(entry.tripId);
     await deleteCopy(entry.tripId, entry.accountId);
     await removeWorkerIfUnused();
   }
   // Everything else keeps the copy: no session, server error, no connection.
+  return toFailure(fetched.kind);
 };
 
-const runningRefreshes = new Map<string, { language: Language; done: Promise<void> }>();
+type Refresh = { language: Language; done: Promise<SaveFailure | null> };
+const runningRefreshes = new Map<string, Refresh>();
 
 /** One refresh per trip at a time. One for another language waits for the running one, then runs. */
-const refreshOnce = (entry: CopyEntry, language: Language): Promise<void> => {
+const refreshOnce = (entry: CopyEntry, language: Language): Promise<SaveFailure | null> => {
   const running = runningRefreshes.get(entry.tripId);
   if (running?.language === language) return running.done;
   const done = (async () => {
     await running?.done;
     // A failed write (storage full) leaves the previous copy in place.
-    await refreshCopy(entry, language).catch(() => undefined);
+    return refreshCopy(entry, language).catch(toSaveFailure);
   })().finally(() => {
     if (runningRefreshes.get(entry.tripId)?.done === done) runningRefreshes.delete(entry.tripId);
   });
   runningRefreshes.set(entry.tripId, { language, done });
   return done;
 };
+
+/**
+ * A step the user started on a saved trip, followed by the download. Shown like a save, and so is its failure.
+ * Resolves when the files are there, or cannot be had.
+ */
+const runUserStep = async (
+  tripId: string,
+  step: (entry: CopyEntry & { state: "ok" }) => Promise<SaveFailure | null>,
+): Promise<void> => {
+  if (getSaveState(tripId).pending) return;
+  setSaveState(tripId, { pending: true, failure: null });
+  let files: Promise<void> | null = null;
+  let failure: SaveFailure | null = null;
+  try {
+    const entry = await readCopy(tripId);
+    if (entry?.state === "ok") failure = await step(entry);
+    if (!failure) files = startUserFileRun(entry);
+  } catch (error) {
+    failure = toSaveFailure(error);
+  }
+  setSaveState(tripId, { pending: false, failure });
+  // The step may have found out that access was removed. It counted as a save until now and kept the worker.
+  if (failure) await removeWorkerIfUnused().catch(() => undefined);
+  await files;
+};
+
+/**
+ * Story 17.2. Changes which files a saved trip has on this device: removes those no longer chosen, downloads the
+ * others. Also ends a pause.
+ */
+export const changeFileChoice = (tripId: string, choice: FileChoice, language: Language): Promise<void> =>
+  runUserStep(tripId, async (entry) => {
+    // Saved with Story 17.1: which files there are is not known yet.
+    const failure = entry.copy.bundle.files ? null : await refreshOnce(entry, language);
+    if (failure) return failure;
+    // Ends a pause as well. One kept in this page only ends after it: if this fails, nothing has changed.
+    await writeFileChoice(tripId, entry.accountId, choice);
+    forgetPause(tripId);
+    return null;
+  });
+
+/** Story 17.2. "Download missing files": ends a pause and continues. */
+export const loadMissingFiles = (tripId: string, language: Language): Promise<void> =>
+  runUserStep(tripId, async (entry) => {
+    await resumeFiles(tripId, entry.accountId);
+    // The server did not deliver some of them as listed, so ask for the list first.
+    return hasRefusedFiles(tripId, entry.copy) ? refreshOnce(entry, language) : null;
+  });
 
 const isStale = (entry: CopyEntry, language: Language, now: number): boolean => {
   if (entry.state !== "ok") return true;
@@ -194,7 +293,21 @@ export const refreshCopies = async (
   }
 };
 
+/**
+ * After a change of the language: all copies, and then their files. Only where the refresh was written, because
+ * that proves that the copy belongs to whoever is signed in.
+ */
+export const refreshCopiesForLanguage = async (language: Language): Promise<void> => {
+  const before = await listCopies();
+  await refreshCopies(language, { force: true });
+  for (const { tripId, state } of before) {
+    const entry = state === "ok" ? await readCopy(tripId) : null;
+    if (entry?.state === "ok" && entry.copy.language === language) void startFileRun(tripId, entry.accountId);
+  }
+};
+
 export const removeTripCopy = async (tripId: string): Promise<void> => {
+  dropFileRun(tripId);
   await deleteCopy(tripId);
   setSaveState(tripId, IDLE);
   await removeWorkerIfUnused();
@@ -202,6 +315,7 @@ export const removeTripCopy = async (tripId: string): Promise<void> => {
 
 /** Sign-out, and "delete offline data from this device". */
 export const removeAllCopies = async (): Promise<void> => {
+  dropAllFileRuns();
   try {
     await deleteAllCopies();
   } finally {
@@ -211,11 +325,18 @@ export const removeAllCopies = async (): Promise<void> => {
 
 /** Called for whoever is signed in now: deletes the copies of any other account. */
 export const claimCopiesForAccount = async (accountId: string): Promise<void> => {
-  if (await deleteForeignCopies(accountId)) await removeWorkerIfUnused();
+  if (!(await deleteForeignCopies(accountId))) return;
+  // Whatever was still being downloaded belonged to them.
+  dropAllFileRuns();
+  await removeWorkerIfUnused();
 };
 
-/** Copies without a worker cannot be opened offline, and a worker without copies has no purpose. */
+/**
+ * Copies without a worker cannot be opened offline; a worker without copies, and files without one, have no
+ * purpose.
+ */
 export const reconcileWorker = async (): Promise<void> => {
+  await deleteOrphanedFiles();
   if ((await listCopies()).length > 0) {
     await ensureWorker();
     // Signed out or deleted in that moment: do not leave a worker behind.

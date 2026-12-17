@@ -1,15 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { Box, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { useTheme } from "@mui/material/styles";
-import { visuallyHidden } from "@mui/utils";
 import { useOfflineState } from "@/components/features/offline/TripReadProvider";
+import { canSharePdf, useShareDocument } from "@/components/features/offline/useShareDocument";
 import { DocumentIcon } from "@/components/features/trips/TripIcons";
 import AiBadge from "@/components/ui/AiBadge";
+import FullscreenPhotoViewer from "@/components/ui/FullscreenPhotoViewer";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
-import { documentDisplayName } from "@/lib/trips/documentUploads";
+import { isIosDevice } from "@/lib/offline/platform";
+import { documentDisplayName, documentUrlExtension, isPdfDocumentUrl } from "@/lib/trips/documentUploads";
 
 /**
  * DESIGN.md's `doc-chip` (`:154-160`, `:260`): one attached document, drawn as a labelled chip rather
@@ -23,7 +26,7 @@ import { documentDisplayName } from "@/lib/trips/documentUploads";
  * variant. It lives in `src/components/ui/` for the same reason `FullscreenPhotoViewer` does: shared
  * chrome used across feature areas, owned by none of them.
  *
- * **It renders as an `<a target="_blank">`, never a button with a click handler.** Three things follow
+ * **Online it renders as an `<a target="_blank">`, never a button with a click handler.** Three things follow
  * from that with no extra wiring: it is keyboard-reachable and announced as a link, the browser owns
  * the new tab, and `overlaidContentSx`'s `"& a, & button"` opt-in (`TripDayView.tsx`) restores its
  * pointer events over the card's stretched edit overlay — the same mechanism the existing `linkUrl`
@@ -37,8 +40,11 @@ import { documentDisplayName } from "@/lib/trips/documentUploads";
  * inside an anchor — which is invalid HTML and unreachable for exactly the assistive technology the
  * 44px target is for.
  *
- * Story 17.1: on the offline pages the file is not on the device, so the chip is the same shape as plain
- * text; a screen reader hears "not available offline" after the name.
+ * **Offline (Story 17.2)** it depends on where the file is and on the device:
+ * - not on the device: plain text in the same shape, with "Not saved offline" after the name;
+ * - iPhone and iPad: a button. In the home-screen app a new tab has no way back, so a PDF goes to the share
+ *   sheet (or to the link, if the sheet does not take it), and an image opens full screen as a single picture, which mixes with no photo of the trip;
+ * - everywhere else: the link, with the address the service worker answers from the device.
  */
 
 export type DocChipProps = {
@@ -69,31 +75,43 @@ export type DocChipProps = {
 export default function DocChip({ documentUrl, fileName, index, total, aiChanged = false, sx }: DocChipProps) {
   const { tokens } = useTheme().palette;
   const { t } = useI18n();
-  const { offline } = useOfflineState();
+  const { offline, fileSrc } = useOfflineState();
+  const { state: shareState, prepare, share } = useShareDocument(documentUrl, fileName, fileSrc);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const label = documentDisplayName(fileName);
+  const openLabel = formatMessage(t("trips.documents.openDocument"), { name: label, index: index + 1, total });
 
-  return (
+  const href = shareState === "gone" ? null : fileSrc(documentUrl);
+  const onIos = offline && href !== null && isIosDevice();
+  const opensShareSheet = onIos && isPdfDocumentUrl(documentUrl) && shareState !== "failed" && canSharePdf();
+  const opensViewer = onIos && !isPdfDocumentUrl(documentUrl) && documentUrlExtension(documentUrl) !== null;
+
+  const chip = (
     <Box
-      {...(offline
+      {...(href === null
         ? { component: "span" }
-        : {
-            component: "a",
-            href: documentUrl,
-            target: "_blank",
-            // Both, and in this order because that is how every other new-tab link in the app spells it:
-            // `noopener` severs the opened tab's `window.opener` handle, `noreferrer` withholds the
-            // referrer and implies `noopener` in modern browsers but not in the older ones still reaching
-            // an authenticated media URL.
-            rel: "noreferrer noopener",
-            // The visible text is the bare name (DESIGN.md: the label is the content); this overrides it
-            // with the disambiguated form, so what is read aloud distinguishes two same-named chips while
-            // what is rendered stays the file's own name.
-            "aria-label": formatMessage(t("trips.documents.openDocument"), {
-              name: label,
-              index: index + 1,
-              total,
-            }),
-          })}
+        : opensShareSheet || opensViewer
+          ? {
+              component: "button",
+              type: "button",
+              "aria-label": openLabel,
+              onPointerDown: opensShareSheet ? () => void prepare() : undefined,
+              onClick: opensShareSheet ? () => void share() : () => setViewerOpen(true),
+            }
+          : {
+              component: "a",
+              href,
+              target: "_blank",
+              // Both, and in this order because that is how every other new-tab link in the app spells it:
+              // `noopener` severs the opened tab's `window.opener` handle, `noreferrer` withholds the
+              // referrer and implies `noopener` in modern browsers but not in the older ones still reaching
+              // an authenticated media URL.
+              rel: "noreferrer noopener",
+              // The visible text is the bare name (DESIGN.md: the label is the content); this overrides it
+              // with the disambiguated form, so what is read aloud distinguishes two same-named chips while
+              // what is rendered stays the file's own name.
+              "aria-label": openLabel,
+            })}
       sx={[
         {
           display: "inline-flex",
@@ -115,6 +133,8 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
           backgroundColor: tokens.pillNeutral,
           color: tokens.ink,
           textDecoration: "none",
+          // Only a `<button>` has these of its own.
+          ...(opensShareSheet || opensViewer ? { border: "none", font: "inherit", cursor: "pointer" } : {}),
           maxWidth: "100%",
           "&:focus-visible": { outline: `2px solid ${tokens.ink}`, outlineOffset: "2px" },
         },
@@ -137,12 +157,36 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
       >
         {label}
       </Typography>
-      {offline ? (
-        <Box component="span" sx={visuallyHidden}>
-          {`- ${t("offline.fileUnavailable")}`}
-        </Box>
+      {href === null ? (
+        <Typography component="span" sx={{ fontSize: 11, lineHeight: 1.25, color: tokens.inkSoft }}>
+          {t("offline.fileUnavailable")}
+        </Typography>
       ) : null}
       {aiChanged ? <AiBadge sx={{ padding: "1px 6px" }} /> : null}
     </Box>
+  );
+  if (!onIos) return chip;
+
+  return (
+    <>
+      {chip}
+      {opensShareSheet || shareState === "failed" ? (
+        <Typography
+          component="span"
+          role="status"
+          sx={{ fontSize: 11.5, color: tokens.inkSoft, "&:empty": { display: "none" } }}
+        >
+          {shareState === "tapAgain" || shareState === "failed" ? t("offline.tapAgain") : null}
+        </Typography>
+      ) : null}
+      {opensViewer ? (
+        <FullscreenPhotoViewer
+          open={viewerOpen}
+          images={[{ key: documentUrl, imageUrl: documentUrl, alt: label }]}
+          startIndex={0}
+          onClose={() => setViewerOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

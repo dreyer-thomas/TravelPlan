@@ -4,7 +4,7 @@
  * Served by `src/app/sw.js/route.ts`, which replaces the settings below. The build id in them is what makes a
  * browser notice a new version. Plain JavaScript: no build step touches this file.
  *
- * It never writes into the saved trips and logs nothing about them.
+ * It never writes into the saved trips and their files, and logs nothing about them.
  */
 const SETTINGS = "__OFFLINE_SETTINGS__";
 
@@ -78,8 +78,9 @@ const hasSomethingToShow = async (pathname) => isPageInCopy(pathname) && (await 
 
 // Resolves with the network's answer, or with `null` for a gateway error, a failure or the time limit.
 // A trip that is not saved gets no limit: a slow server must stay just slow.
-const fetchWithinLimit = async (request, limited) => {
-  const network = fetch(request).then(
+// `giveUp`: an AbortController that ends the request when the limit is reached.
+const fetchWithinLimit = async (request, limited, giveUp) => {
+  const network = (giveUp ? fetch(request, { signal: giveUp.signal }) : fetch(request)).then(
     (response) => ({ response }),
     (error) => ({ error }),
   );
@@ -88,7 +89,10 @@ const fetchWithinLimit = async (request, limited) => {
     ? Promise.race([
         network,
         new Promise((resolve) => {
-          timer = setTimeout(() => resolve({}), SETTINGS.timeoutMs);
+          timer = setTimeout(() => {
+            resolve({});
+            if (giveUp) giveUp.abort();
+          }, SETTINGS.timeoutMs);
         }),
       ])
     : network);
@@ -137,6 +141,45 @@ const answerDataRequest = async (request, url) => {
   // A request the page itself gave up (a reload, another link) says nothing about the connection.
   if (!aborted) lastDataFailure = { pathname: url.pathname, at: Date.now() };
   return Response.error();
+};
+
+// Story 17.2. The documents and photos of a saved trip, one cache per trip, keyed by the address without a query.
+const readStoredFile = async (tripId, pathname) => {
+  try {
+    const name = SETTINGS.filesCachePrefix + tripId;
+    if (!(await caches.has(name))) return undefined;
+    return await (await caches.open(name)).match(pathname, { ignoreVary: true });
+  } catch {
+    return undefined;
+  }
+};
+
+// A picture or an opened document of the offline pages. If the browser has removed the file and there is no
+// connection either, a new tab shows the app's own page instead of the browser's error.
+const answerStoredFile = async (request, tripId, pathname) => {
+  const stored = await readStoredFile(tripId, pathname);
+  if (stored) return stored;
+  try {
+    return await fetch(request);
+  } catch (error) {
+    const shell = request.mode === "navigate" ? await readFromShell(SHELL_URL) : undefined;
+    if (shell) return shell;
+    throw error;
+  }
+};
+
+// A picture or an opened document of a live page. 401, 403 and 404 are answers like any other. Nothing here
+// touches `lastDataFailure`: a failed picture says nothing about the next page.
+const answerLiveFile = async (request, tripId, pathname) => {
+  const stored = await readStoredFile(tripId, pathname);
+  if (!stored) return fetch(request);
+  // The stored file is shown after the limit, so the request has to end there: a page full of slow pictures
+  // would otherwise hold every connection to the server, and the next page could not be loaded.
+  const giveUp = new AbortController();
+  request.signal.addEventListener("abort", () => giveUp.abort());
+  if (request.signal.aborted) giveUp.abort();
+  const { answer } = await fetchWithinLimit(request, true, giveUp);
+  return answer || stored;
 };
 
 self.addEventListener("install", (event) => {
@@ -189,6 +232,19 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  const file = /^\/uploads\/trips\/([^/]+)\/./.exec(url.pathname);
+  if (file) {
+    if (url.searchParams.get("offline") === "1") {
+      event.respondWith(answerStoredFile(request, file[1], url.pathname));
+      return;
+    }
+    // Only what a page shows. The app's own downloads have no destination: answered from here, an old stored
+    // file would come back as the new one.
+    const isShown = request.destination === "image" || request.mode === "navigate";
+    if (isShown && !request.headers.has("Range")) event.respondWith(answerLiveFile(request, file[1], url.pathname));
+    return;
+  }
 
   const isTripPage = url.pathname === "/trips" || url.pathname.startsWith("/trips/");
   if (request.mode === "navigate") {

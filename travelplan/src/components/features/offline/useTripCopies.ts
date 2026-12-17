@@ -16,7 +16,9 @@ const signature = (entries: CopyEntry[]): string =>
     entries.map((entry) => [
       entry.tripId,
       entry.accountId,
-      entry.state === "ok" ? [entry.copy.bundle.generatedAt, entry.copy.language] : null,
+      entry.state === "ok"
+        ? [entry.copy.bundle.generatedAt, entry.copy.language, entry.copy.choice ?? null, entry.copy.paused ?? null]
+        : null,
     ]),
   );
 

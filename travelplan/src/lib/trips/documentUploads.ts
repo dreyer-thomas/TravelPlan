@@ -75,6 +75,32 @@ export const documentUrlExtension = (documentUrl: string): DocumentUrlExtension 
  */
 export const isPdfDocumentUrl = (documentUrl: string) => documentUrlExtension(documentUrl) === "pdf";
 
+const CONTENT_TYPES: Record<DocumentUrlExtension, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+/** Story 17.2. The type of an uploaded file by its address, as the `/uploads` route answers it. */
+export const uploadContentType = (url: string): string => {
+  const extension = documentUrlExtension(url);
+  return extension ? CONTENT_TYPES[extension] : "application/octet-stream";
+};
+
+/**
+ * The stored `fileName` with the extension of the stored file appended when it does not already end in it
+ * (AC4). The URL decides the extension, never the client-supplied name - see `documentUrlExtension`.
+ */
+export const ensureExtension = (fileName: string, documentUrl: string) => {
+  const extension = documentUrlExtension(documentUrl);
+  if (!extension) return fileName;
+  return fileName.toLowerCase().endsWith(`.${extension}`)
+    ? fileName
+    : `${fileName}.${extension}`;
+};
+
 /**
  * How many documents one stay or activity may carry.
  *

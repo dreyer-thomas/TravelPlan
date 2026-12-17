@@ -1,5 +1,8 @@
 # generated: 2026-03-01 13:08:00 CET
-# last_updated: 2026-12-17 (17-2-tickets-and-photos-offline-too backlog -> ready-for-dev via bmad-create-story. One addition to the architecture note flagged: ?offline=1 also for files; 3 questions with defaults; 17.1 should be committed first)
+# last_updated: 2026-12-17 (17-2-tickets-and-photos-offline-too code review via bmad-code-review, review -> done. 1 decision (a second tab says that the download runs in another tab), 15 patches applied, 2 deferred (DW-460, DW-461), 9 dismissed; 284 files / 4916 tests green; AC 13, the check on Tommy's devices, follows the deploy)
+# previously: 2026-12-17 (17-2-tickets-and-photos-offline-too implemented via bmad-dev-story, in-progress -> review. 4893 tests green, production build checked in Chromium with the server up, down and slow; AC 13, the check on Tommy's devices, follows the deploy)
+# previously: 2026-12-17 (17-2-tickets-and-photos-offline-too ready-for-dev -> in-progress via bmad-dev-story; 17.1 committed first as e358a5a, so the diffs stay separate)
+# previously: 2026-12-17 (17-2-tickets-and-photos-offline-too backlog -> ready-for-dev via bmad-create-story. One addition to the architecture note flagged: ?offline=1 also for files; 3 questions with defaults; 17.1 should be committed first)
 # previously: 2026-12-17 (17-1-read-the-trip-offline code review via bmad-code-review, review -> done. 2 decisions (stay notes and addresses on the day cards offline only; "Load current data" waits without the 5 s limit), 15 patches applied, 1 deferred (DW-459), 14 dismissed; 281 files / 4787 tests green; AC 15, the check on Tommy's devices, follows the deploy)
 # previously: 2026-12-17 (17-1-read-the-trip-offline implemented via bmad-dev-story, in-progress -> review. 4753 tests green, production build checked in Chromium incl. second build and emergency switch; AC 15, the check on Tommy's devices, follows the deploy)
 # previously: 2026-12-17 (17-1-read-the-trip-offline ready-for-dev -> in-progress via bmad-dev-story; Task 0, the iPhone test page, built; HALT for Tommy's answers)
@@ -449,5 +452,5 @@ development_status:
 
   epic-17: in-progress
   17-1-read-the-trip-offline: done
-  17-2-tickets-and-photos-offline-too: ready-for-dev
+  17-2-tickets-and-photos-offline-too: done
   epic-17-retrospective: optional

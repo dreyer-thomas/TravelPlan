@@ -196,7 +196,7 @@ describe("the day offline", () => {
     expect(within(museum).getByTestId("offline-place")).toHaveTextContent("Museum Street 1");
     expect(within(walk).queryByTestId("offline-place")).not.toBeInTheDocument();
     expect(visibleText()).toContain("Car · 25m · 12.5 km");
-    expect(screen.getByRole("img", { name: "Inline map - Not available offline" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Inline map - Not saved offline" })).toBeInTheDocument();
     expect(screen.getByTestId("offline-map-note")).toHaveTextContent("Map needs a connection");
     expect(document.querySelector('a[href="https://museum.example"]')).toHaveAttribute("target", "_blank");
   });

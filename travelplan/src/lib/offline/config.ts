@@ -24,6 +24,10 @@ export const OFFLINE_CACHE_PREFIX = "travelplan-offline-";
 export const OFFLINE_TRIPS_CACHE = "travelplan-offline-trips";
 /** One cache per build with the offline page and its files, written by the worker's `install` only. */
 export const OFFLINE_SHELL_CACHE_PREFIX = "travelplan-offline-shell-";
+/** Story 17.2. One cache per saved trip with its documents and photos, written by the app only. */
+export const OFFLINE_FILES_CACHE_PREFIX = "travelplan-offline-files-";
+/** How long a file download may stay silent. Not a total time: 10 MB can take minutes. */
+export const OFFLINE_FILE_STALL_MS = 30 * 1000;
 
 /** Keys in `OFFLINE_TRIPS_CACHE`: addresses that are never requested. */
 export const OFFLINE_TRIP_KEY_PREFIX = "/__offline/trips/";

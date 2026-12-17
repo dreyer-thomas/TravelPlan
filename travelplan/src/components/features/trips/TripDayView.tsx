@@ -630,7 +630,7 @@ const parsePolyline = (value: unknown): [number, number][] => {
 export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = false }: TripDayViewProps) {
   const { language, t } = useI18n();
   const read = useTripReader();
-  const { offline } = useOfflineState();
+  const { offline, fileSrc } = useOfflineState();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
   // Story 7.7 owns exactly one block of this file — the day-details dialog. This is its id prefix.
@@ -3715,10 +3715,11 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
   const heroDate = day ? formatLongDate(day.date, language) : null;
 
   const isDayGap = Boolean(day?.missingAccommodation);
-  // Story 17.1: offline the hero is a plain area; neither the picture nor the stand-in is on the device.
-  const dayHeroImageCss = offline
-    ? undefined
-    : toCssUrl(resolveDayImageSrc(day?.imageUrl, day?.updatedAt) ?? "/images/world-map-placeholder.svg");
+  // Offline the hero is a plain area, unless the day's picture was saved; the stand-in never is.
+  const dayHeroImageSrc = fileSrc(
+    resolveDayImageSrc(day?.imageUrl, day?.updatedAt) ?? "/images/world-map-placeholder.svg",
+  );
+  const dayHeroImageCss = dayHeroImageSrc ? toCssUrl(dayHeroImageSrc) : undefined;
   // One predicate for "this day has somewhere to sleep", shared with the timeline's warn treatment.
   // Both derive from the same server field (missingAccommodation is !hasAccommodation in tripRepo), so
   // the screen's two gap signals must not be computed from two different expressions.
@@ -5126,6 +5127,12 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
             </Box>
           </Box>
 
+          <FullscreenPhotoViewer
+            open={Boolean(fullscreenPhotos)}
+            images={fullscreenPhotos?.images ?? []}
+            startIndex={fullscreenPhotos?.index ?? 0}
+            onClose={() => setFullscreenPhotos(null)}
+          />
           {/* Story 17.1: everything from here on edits, or opens something that is not in the offline copy. */}
           {offline ? null : (
           <>
@@ -5378,12 +5385,6 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
             </Box>
           </DialogShell>
           <DiscardChangesDialog {...dayMetaGuard.dialogProps} />
-          <FullscreenPhotoViewer
-            open={Boolean(fullscreenPhotos)}
-            images={fullscreenPhotos?.images ?? []}
-            startIndex={fullscreenPhotos?.index ?? 0}
-            onClose={() => setFullscreenPhotos(null)}
-          />
           {/* The `doc-chip` row's `+N` surface (Story 9.1 AC5, and Tommy's 2026-08-05 decision: a
               menu, not a `DialogShell` list). One mount for all three `tl-card`s, the way one
               `FullscreenPhotoViewer` serves every photo strip - and pointedly *not* that viewer, which

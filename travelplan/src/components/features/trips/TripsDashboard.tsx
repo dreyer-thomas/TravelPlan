@@ -5,6 +5,7 @@ import { Alert, Box, Button, Skeleton, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import Link from "next/link";
 import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import TripPicture from "@/components/features/offline/TripPicture";
 import { useOfflineState, useTripReader } from "@/components/features/offline/TripReadProvider";
 import TripCreateDialog from "@/components/features/trips/TripCreateDialog";
 import { type TripCreateResponse } from "@/components/features/trips/TripCreateForm";
@@ -731,52 +732,50 @@ export default function TripsDashboard() {
                     sx={{ position: "absolute", inset: 0, zIndex: 1, borderRadius: "8px" }}
                   />
 
-                  {offline ? (
-                    <OfflineMediaPlaceholder
-                      name=""
-                      testId="trip-row-photo"
-                      sx={{ gridArea: "photo", width: { xs: 72, md: 96 }, height: { xs: 72, md: 96 }, opacity: isPast ? 0.78 : 1 }}
-                    />
-                  ) : (
-                    <Box
-                      component="img"
-                      data-testid="trip-row-photo"
-                      src={
-                        // Versioned at read time - `hero.<ext>` is replaced in place, so an
-                        // unversioned URL keeps serving the browser's stale copy. Placeholder is
-                        // a static asset and needs none.
-                        trip.heroImageUrl
-                          ? withImageCacheBuster(trip.heroImageUrl, trip.updatedAt)
-                          : "/images/world-map-placeholder.svg"
-                      }
-                      // Decorative: the adjacent title names the same trip (DESIGN.md, "Photo Alt-Text").
-                      alt=""
-                      // Intrinsic size so the row does not reflow as heroes arrive; the `sx` width and
-                      // height still drive the rendered box.
-                      width={96}
-                      height={96}
-                      loading="lazy"
-                      sx={{
-                        gridArea: "photo",
-                        width: { xs: 72, md: 96 },
-                        height: { xs: 72, md: 96 },
-                        objectFit: "cover",
-                        objectPosition: "center",
-                        borderRadius: 0,
-                        border: "1px solid rgba(0,0,0,0.06)",
-                        // A neutral tile behind the image: the placeholder only covers a null
-                        // `heroImageUrl`, so a non-null URL whose file has gone would otherwise leave
-                        // a bare broken-image glyph in a cell with no alt text to fall back on.
-                        backgroundColor: "rgba(0,0,0,0.04)",
-                        flexShrink: 0,
-                        position: "relative",
-                        // The archival fade for a past row: here and on the row border only, never on
-                        // the row. See the row `sx` above for why. The photo carries no text, so the
-                        // multiplier costs no legibility.
-                        opacity: isPast ? 0.78 : 1,
-                      }}
-                    />
-                  )}
+                  <TripPicture
+                    data-testid="trip-row-photo"
+                    placeholder={
+                      <OfflineMediaPlaceholder
+                        name=""
+                        testId="trip-row-photo"
+                        sx={{ gridArea: "photo", width: { xs: 72, md: 96 }, height: { xs: 72, md: 96 }, opacity: isPast ? 0.78 : 1 }}
+                      />
+                    }
+                    src={
+                      // Versioned at read time - `hero.<ext>` is replaced in place, so an
+                      // unversioned URL keeps serving the browser's stale copy. Placeholder is
+                      // a static asset and needs none; offline it is not on the device.
+                      trip.heroImageUrl
+                        ? withImageCacheBuster(trip.heroImageUrl, trip.updatedAt)
+                        : "/images/world-map-placeholder.svg"
+                    }
+                    // Decorative: the adjacent title names the same trip (DESIGN.md, "Photo Alt-Text").
+                    alt=""
+                    // Intrinsic size so the row does not reflow as heroes arrive; the `sx` width and
+                    // height still drive the rendered box.
+                    width={96}
+                    height={96}
+                    loading="lazy"
+                    sx={{
+                      gridArea: "photo",
+                      width: { xs: 72, md: 96 },
+                      height: { xs: 72, md: 96 },
+                      objectFit: "cover",
+                      objectPosition: "center",
+                      borderRadius: 0,
+                      border: "1px solid rgba(0,0,0,0.06)",
+                      // A neutral tile behind the image: the placeholder only covers a null
+                      // `heroImageUrl`, so a non-null URL whose file has gone would otherwise leave
+                      // a bare broken-image glyph in a cell with no alt text to fall back on.
+                      backgroundColor: "rgba(0,0,0,0.04)",
+                      flexShrink: 0,
+                      position: "relative",
+                      // The archival fade for a past row: here and on the row border only, never on
+                      // the row. See the row `sx` above for why. The photo carries no text, so the
+                      // multiplier costs no legibility.
+                      opacity: isPast ? 0.78 : 1,
+                    }}
+                  />
 
                   <Box sx={{ gridArea: "title", minWidth: 0, position: "relative" }}>
                     <Typography

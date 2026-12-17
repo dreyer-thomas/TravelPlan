@@ -102,6 +102,26 @@ describe("the trip overview", () => {
     });
   });
 
+  it("keeps the dialog and its choice when the layout crosses md (Story 17.2)", async () => {
+    const bundle = offlineBundle();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      Response.json({ data: String(input).endsWith("/offline") ? bundle : bundle.trip, error: null }),
+    );
+    const view = renderWithProviders(<TripTimeline tripId="trip-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Make available offline" }));
+    const photos = await screen.findByRole("checkbox", { name: /Photos/ });
+    fireEvent.click(photos);
+    mocks.twoColumns = false;
+    view.rerender(
+      <Providers>
+        <TripTimeline tripId="trip-1" />
+      </Providers>,
+    );
+    await settle();
+    expect(photos).toBeInTheDocument();
+    expect(photos).toBeChecked();
+  });
+
   it("removes the offline copy with the trip", async () => {
     await save();
     await save({ tripId: "trip-2" });

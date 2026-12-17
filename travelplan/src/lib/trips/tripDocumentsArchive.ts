@@ -8,7 +8,7 @@ import type {
   TripDocumentsArchiveSource,
 } from "@/lib/repositories/tripRepo";
 import { compareDayPlanItemsByOrder } from "@/lib/trips/dayPlanItemOrder";
-import { documentUrlExtension } from "@/lib/trips/documentUploads";
+import { ensureExtension } from "@/lib/trips/documentUploads";
 import { getPrintEntryLabel } from "@/lib/trips/printDocuments";
 import { toSafeSlug } from "@/lib/trips/toSafeSlug";
 import { getMediaRoot, resolveContainedTripMediaPath } from "@/lib/trips/uploadPaths";
@@ -165,17 +165,8 @@ export const dayFolderName = (
   return cleanArchiveSegment(`${number} – ${isoDate} ${weekday}`);
 };
 
-/**
- * The stored `fileName` with the extension of the stored file appended when it does not already end in it
- * (AC4). The URL decides the extension, never the client-supplied name - see `documentUrlExtension`.
- */
-export const ensureExtension = (fileName: string, documentUrl: string) => {
-  const extension = documentUrlExtension(documentUrl);
-  if (!extension) return fileName;
-  return fileName.toLowerCase().endsWith(`.${extension}`)
-    ? fileName
-    : `${fileName}.${extension}`;
-};
+// Defined beside the other name rules because the offline pages need it in the browser (Story 17.2).
+export { ensureExtension };
 
 /** `Ticket.pdf – MISSING.txt`, cut so the suffix survives (AC6). */
 export const missingName = (name: string, t: (key: string) => string) =>

@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { TripAccessRole } from "@/lib/auth/tripAccessRole";
-import type { TripOfflineBundle } from "@/lib/offline/tripBundle";
+import type { OfflineFile, TripOfflineBundle } from "@/lib/offline/tripBundle";
 
 /** Story 17.1. A two-day trip as `GET /api/trips/[id]/offline` answers it, and a fake service worker container. */
 
@@ -12,6 +12,25 @@ const doc = (text: string, image = false) =>
       ...(image ? [{ type: "image", attrs: { src: "https://photos.example/inline.jpg", alt: "Inline map" } }] : []),
     ],
   });
+
+/** Story 17.2. The files of that trip, in the order they are downloaded. Each has its own size. */
+export const offlineFiles = (tripId = "trip-1", role: TripAccessRole = "owner"): OfflineFile[] => {
+  const file = (name: string, kind: OfflineFile["kind"], bytes: number): OfflineFile => ({
+    path: `/uploads/trips/${tripId}/${name}`,
+    kind,
+    bytes,
+    version: `W/"${name}-1"`,
+  });
+  return [
+    file("v.pdf", "document", 20),
+    file("t.pdf", "document", 30),
+    file("hero.jpg", "photo", 40),
+    file("day-1.jpg", "photo", 50),
+    file("stay.jpg", "photo", 60),
+    file("item.jpg", "photo", 70),
+    ...(role === "viewer" ? [] : [file("idea.jpg", "photo", 80)]),
+  ];
+};
 
 type BundleOptions = { tripId?: string; name?: string; role?: TripAccessRole; accountId?: string; generatedAt?: string };
 
@@ -183,7 +202,7 @@ export const offlineBundle = ({
                 ...noCost,
                 linkUrl: null,
                 location: null,
-                firstImageUrl: "/uploads/trips/t/idea.jpg",
+                firstImageUrl: `/uploads/trips/${tripId}/idea.jpg`,
                 createdAt: "2026-12-01T00:00:00.000Z",
                 updatedAt: "2026-12-01T00:00:00.000Z",
                 aiChangedAt: null,
@@ -193,20 +212,21 @@ export const offlineBundle = ({
     media: {
       "day-1": {
         stay: {
-          images: [{ id: "si", accommodationId: "stay-1", imageUrl: "/uploads/trips/t/stay.jpg", sortOrder: 1, aiChangedAt: null }],
+          images: [{ id: "si", accommodationId: "stay-1", imageUrl: `/uploads/trips/${tripId}/stay.jpg`, sortOrder: 1, aiChangedAt: null }],
           documents: [
-            { id: "sd", accommodationId: "stay-1", documentUrl: "/uploads/trips/t/v.pdf", fileName: "Voucher.pdf", sortOrder: 1, aiChangedAt: null },
+            { id: "sd", accommodationId: "stay-1", documentUrl: `/uploads/trips/${tripId}/v.pdf`, fileName: "Voucher.pdf", sortOrder: 1, aiChangedAt: null },
           ],
         },
         items: {
-          images: [{ id: "ii", dayPlanItemId: "item-1", imageUrl: "/uploads/trips/t/item.jpg", sortOrder: 1, aiChangedAt: null }],
+          images: [{ id: "ii", dayPlanItemId: "item-1", imageUrl: `/uploads/trips/${tripId}/item.jpg`, sortOrder: 1, aiChangedAt: null }],
           documents: [
-            { id: "id", dayPlanItemId: "item-1", documentUrl: "/uploads/trips/t/t.pdf", fileName: "Ticket.pdf", sortOrder: 1, aiChangedAt: null },
+            { id: "id", dayPlanItemId: "item-1", documentUrl: `/uploads/trips/${tripId}/t.pdf`, fileName: "Ticket.pdf", sortOrder: 1, aiChangedAt: null },
           ],
         },
       },
       "day-2": { stay: null, items: { images: [], documents: [] } },
     },
+    files: offlineFiles(tripId, role),
   };
 };
 
