@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
+import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 import type { TripOverviewMapPoint, TripOverviewMissingLocation } from "@/components/features/trips/TripOverviewMapData";
 
 const TripOverviewLeafletMap = dynamic(() => import("./TripOverviewLeafletMap"), { ssr: false });
@@ -37,6 +38,8 @@ export default function TripOverviewMapPanel({
   loadError = false,
 }: TripOverviewMapPanelProps) {
   const { t } = useI18n();
+  // Story 17.1: no tiles, no map page and no map code without a connection; the list below stays.
+  const { offline } = useOfflineState();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
   const expandLabel = t("trips.overviewMap.expand");
@@ -56,7 +59,7 @@ export default function TripOverviewMapPanel({
           <Typography variant="labelCaps" component="h5" sx={{ color: tokens.inkSoft }}>
             {t("trips.overviewMap.title")}
           </Typography>
-          {expandHref ? (
+          {expandHref && !offline ? (
             <Tooltip title={expandLabel} enterDelay={0}>
               <span>
                 <IconButton
@@ -75,7 +78,26 @@ export default function TripOverviewMapPanel({
           ) : null}
         </Box>
 
-        {points.length === 0 ? (
+        {offline ? (
+          <Box
+            data-testid="offline-map-note"
+            sx={{
+              height: MAP_PREVIEW_HEIGHT,
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              borderRadius: "6px",
+              border: "1px dashed",
+              borderColor: tokens.border,
+              px: 2,
+              textAlign: "center",
+            }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t("offline.map")}
+            </Typography>
+          </Box>
+        ) : points.length === 0 ? (
           /* DW-56: an empty `points` array beside a failed load is not an empty trip, and saying "no
              mapped places yet" under the parent's error alert contradicts it. Nothing at all is the
              honest answer - the alert is already carrying the message. */
@@ -141,7 +163,7 @@ export default function TripOverviewMapPanel({
             paired with a text summary and a real link to the full map. Gated on points as well as
             expandHref - a caption reading "0 stops" beside the "no mapped places" placeholder,
             linking to a map with nothing on it, is worse than no caption. */}
-        {expandHref && points.length > 0 ? (
+        {expandHref && !offline && points.length > 0 ? (
           <Typography
             component={Link}
             href={expandHref}

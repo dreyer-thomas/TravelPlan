@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Box, Button, Skeleton, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import Link from "next/link";
+import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import { useOfflineState, useTripReader } from "@/components/features/offline/TripReadProvider";
 import TripCreateDialog from "@/components/features/trips/TripCreateDialog";
 import { type TripCreateResponse } from "@/components/features/trips/TripCreateForm";
 import {
@@ -99,6 +101,9 @@ export default function TripsDashboard() {
   const { language, t } = useI18n();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
+  const readTrips = useTripReader();
+  // Story 17.1: without a connection the list holds the saved trips only, and nothing that writes is shown.
+  const { offline } = useOfflineState();
   const [trips, setTrips] = useState<TripSummary[]>([]);
   /**
    * Trips the account matches on the server, which is not the same number as `trips.length`. Two
@@ -146,7 +151,7 @@ export default function TripsDashboard() {
       // matters for correctness rather than freshness alone: a replayed payload from before
       // `accessRole` existed carries no roles, and this surface reads an absent role as *shared*, so
       // a cached response would put a viewer pill on every one of the owner's own trips.
-      const response = await fetch("/api/trips", { method: "GET", credentials: "include", cache: "no-store" });
+      const response = await readTrips("/api/trips", { method: "GET", credentials: "include", cache: "no-store" });
       const body = (await response.json()) as ApiEnvelope<{ trips: TripSummary[]; totalCount?: number }>;
 
       if (!response.ok || body.error) {
@@ -170,7 +175,7 @@ export default function TripsDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [todayUtc]);
+  }, [todayUtc, readTrips]);
 
   useEffect(() => {
     loadTrips();
@@ -466,6 +471,7 @@ export default function TripsDashboard() {
             )
           )}
         </Box>
+        {!offline && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           {/* Restoring a backup creates or replaces an entire trip, so it belongs beside "Add trip"
               on the list of trips rather than inside one of them - Story 7.8 removed the trip
@@ -491,6 +497,7 @@ export default function TripsDashboard() {
             {t("trips.dashboard.addTrip")}
           </Button>
         </Box>
+        )}
       </Box>
 
       <Box
@@ -568,11 +575,13 @@ export default function TripsDashboard() {
             }}
           >
             <Typography variant="body1" sx={{ color: tokens.inkSoft }}>
-              {t("trips.dashboard.empty")}
+              {t(offline ? "offline.none" : "trips.dashboard.empty")}
             </Typography>
-            <Button variant="outlined" onClick={handleOpenCreate}>
-              {t("trips.dashboard.addTrip")}
-            </Button>
+            {!offline && (
+              <Button variant="outlined" onClick={handleOpenCreate}>
+                {t("trips.dashboard.addTrip")}
+              </Button>
+            )}
           </Box>
         )}
 
@@ -722,44 +731,52 @@ export default function TripsDashboard() {
                     sx={{ position: "absolute", inset: 0, zIndex: 1, borderRadius: "8px" }}
                   />
 
-                  <Box
-                    component="img"
-                    data-testid="trip-row-photo"
-                    src={
-                      // Versioned at read time - `hero.<ext>` is replaced in place, so an
-                      // unversioned URL keeps serving the browser's stale copy. Placeholder is
-                      // a static asset and needs none.
-                      trip.heroImageUrl
-                        ? withImageCacheBuster(trip.heroImageUrl, trip.updatedAt)
-                        : "/images/world-map-placeholder.svg"
-                    }
-                    // Decorative: the adjacent title names the same trip (DESIGN.md, "Photo Alt-Text").
-                    alt=""
-                    // Intrinsic size so the row does not reflow as heroes arrive; the `sx` width and
-                    // height still drive the rendered box.
-                    width={96}
-                    height={96}
-                    loading="lazy"
-                    sx={{
-                      gridArea: "photo",
-                      width: { xs: 72, md: 96 },
-                      height: { xs: 72, md: 96 },
-                      objectFit: "cover",
-                      objectPosition: "center",
-                      borderRadius: 0,
-                      border: "1px solid rgba(0,0,0,0.06)",
-                      // A neutral tile behind the image: the placeholder only covers a null
-                      // `heroImageUrl`, so a non-null URL whose file has gone would otherwise leave
-                      // a bare broken-image glyph in a cell with no alt text to fall back on.
-                      backgroundColor: "rgba(0,0,0,0.04)",
-                      flexShrink: 0,
-                      position: "relative",
-                      // The archival fade for a past row: here and on the row border only, never on
-                      // the row. See the row `sx` above for why. The photo carries no text, so the
-                      // multiplier costs no legibility.
-                      opacity: isPast ? 0.78 : 1,
-                    }}
-                  />
+                  {offline ? (
+                    <OfflineMediaPlaceholder
+                      name=""
+                      testId="trip-row-photo"
+                      sx={{ gridArea: "photo", width: { xs: 72, md: 96 }, height: { xs: 72, md: 96 }, opacity: isPast ? 0.78 : 1 }}
+                    />
+                  ) : (
+                    <Box
+                      component="img"
+                      data-testid="trip-row-photo"
+                      src={
+                        // Versioned at read time - `hero.<ext>` is replaced in place, so an
+                        // unversioned URL keeps serving the browser's stale copy. Placeholder is
+                        // a static asset and needs none.
+                        trip.heroImageUrl
+                          ? withImageCacheBuster(trip.heroImageUrl, trip.updatedAt)
+                          : "/images/world-map-placeholder.svg"
+                      }
+                      // Decorative: the adjacent title names the same trip (DESIGN.md, "Photo Alt-Text").
+                      alt=""
+                      // Intrinsic size so the row does not reflow as heroes arrive; the `sx` width and
+                      // height still drive the rendered box.
+                      width={96}
+                      height={96}
+                      loading="lazy"
+                      sx={{
+                        gridArea: "photo",
+                        width: { xs: 72, md: 96 },
+                        height: { xs: 72, md: 96 },
+                        objectFit: "cover",
+                        objectPosition: "center",
+                        borderRadius: 0,
+                        border: "1px solid rgba(0,0,0,0.06)",
+                        // A neutral tile behind the image: the placeholder only covers a null
+                        // `heroImageUrl`, so a non-null URL whose file has gone would otherwise leave
+                        // a bare broken-image glyph in a cell with no alt text to fall back on.
+                        backgroundColor: "rgba(0,0,0,0.04)",
+                        flexShrink: 0,
+                        position: "relative",
+                        // The archival fade for a past row: here and on the row border only, never on
+                        // the row. See the row `sx` above for why. The photo carries no text, so the
+                        // multiplier costs no legibility.
+                        opacity: isPast ? 0.78 : 1,
+                      }}
+                    />
+                  )}
 
                   <Box sx={{ gridArea: "title", minWidth: 0, position: "relative" }}>
                     <Typography
@@ -866,10 +883,20 @@ export default function TripsDashboard() {
             })}
           </Box>
         )}
+
+        {offline && hasData && trips.length > 0 && (
+          <Typography sx={{ fontSize: 13, fontWeight: 600, color: tokens.inkSoft, px: "17px" }}>
+            {t("offline.otherTrips")}
+          </Typography>
+        )}
       </Box>
 
-      <TripCreateDialog open={createOpen} onClose={handleCloseCreate} onCreated={handleTripCreated} />
-      <TripImportDialog open={importOpen} onClose={handleCloseImport} onImported={handleImported} />
+      {!offline && (
+        <>
+          <TripCreateDialog open={createOpen} onClose={handleCloseCreate} onCreated={handleTripCreated} />
+          <TripImportDialog open={importOpen} onClose={handleCloseImport} onImported={handleImported} />
+        </>
+      )}
     </Box>
   );
 }

@@ -32,6 +32,7 @@ import AiChangesNotice from "@/components/features/trips/AiChangesNotice";
 import { DialogTitleWithClose } from "@/components/ui/DialogCloseButton";
 import DiscardChangesDialog, { useDiscardGuard } from "@/components/ui/DiscardChangesDialog";
 import DocChip from "@/components/ui/DocChip";
+import { useOfflineState, useTripReader } from "@/components/features/offline/TripReadProvider";
 import FullscreenPhotoViewer, { type FullscreenPhoto } from "@/components/ui/FullscreenPhotoViewer";
 import TripAccommodationDialog from "@/components/features/trips/TripAccommodationDialog";
 import TripDayGanttBar, { buildGanttPalette } from "@/components/features/trips/TripDayGanttBar";
@@ -71,6 +72,7 @@ import { useI18n } from "@/i18n/provider";
 import { formatMessage } from "@/i18n";
 import { canTripAccessRoleWrite, type TripAccessRole } from "@/lib/auth/tripAccessRole";
 import { extractAttachmentFilename, triggerBlobDownload } from "@/lib/browser/blobDownload";
+import { OFFLINE_UNAVAILABLE_CODE } from "@/lib/offline/copyReader";
 import { buildDayMapPanelData, buildTripDayMapItems } from "@/lib/trips/dayMapData";
 // Story 8.5. The same function `travelSegmentRepo.ts` decides adjacency with. This screen's activity
 // order, the legs it draws between those activities, and the pairs the API will accept are one order
@@ -627,6 +629,8 @@ const parsePolyline = (value: unknown): [number, number][] => {
 
 export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = false }: TripDayViewProps) {
   const { language, t } = useI18n();
+  const read = useTripReader();
+  const { offline } = useOfflineState();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
   // Story 7.7 owns exactly one block of this file — the day-details dialog. This is its id prefix.
@@ -854,7 +858,11 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
   // arrives one round trip later. That is the same change that stops a viewer's copy of that fetch
   // firing at all - it returned 403 and could flash a permission error on a panel she is not meant to
   // see - which DW-243 names as part of the defect, so the delay is the fix rather than a side effect.
-  const canEditPlanning = canTripAccessRoleWrite(detail?.trip.accessRole);
+  //
+  // Story 17.1: two flags, because the offline page offers no editing but still shows the bucket list to
+  // whoever sees it online.
+  const canSeeBucketList = canTripAccessRoleWrite(detail?.trip.accessRole);
+  const canEditPlanning = canSeeBucketList && !offline;
   // Story 11.1 AC8: a receipt is held only while the viewer may write. Rights that drop after a save end
   // the undo window outright rather than merely hiding it, so they cannot bring it back by returning.
   if (dayChange && !canEditPlanning) {
@@ -888,12 +896,14 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
   //
   // Story 9.3 adds `email`, gated `true` for the packet's reason: it sends the day and its tickets to the
   // signed-in traveller's own mailbox and changes nothing, so it belongs to everyone who can read the day.
+  //
+  // Story 17.1: print, packet and email all need the server, so none of them is offered offline.
   const dayMenuItemsVisible: Record<"dayImage" | "transfers" | "print" | "packet" | "email", boolean> = {
     dayImage: canEditPlanning,
     transfers: canEditPlanning,
-    print: true,
-    packet: true,
-    email: true,
+    print: !offline,
+    packet: !offline,
+    email: !offline,
   };
   // The divider only earns its place when there is a planning group above it to separate.
   const showDayMenuDivider =
@@ -1021,6 +1031,8 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
           return t("errors.forbidden");
         case "network_error":
           return t("errors.network");
+        case OFFLINE_UNAVAILABLE_CODE:
+          return t("errors.offlineUnavailable");
         default:
           return defaultMessage;
       }
@@ -1046,7 +1058,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     setNotFound(false);
 
     try {
-      const detailResponse = await fetch(`/api/trips/${tripId}`, {
+      const detailResponse = await read(`/api/trips/${tripId}`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
@@ -1145,7 +1157,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     } finally {
       if (!options?.silent) setLoading(false);
     }
-  }, [dayId, resolveApiError, t, tripId]);
+  }, [dayId, read, resolveApiError, t, tripId]);
 
   const loadBucketListItems = useCallback(async () => {
     setBucketLoading(true);
@@ -1154,14 +1166,14 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
       // Story 5.13 widened this from `isOwner`: the bucket-list route is owner-or-contributor now, so a
       // contributor short-circuited here would see an empty panel rather than the trip's ideas. A viewer
       // still stops here, which keeps the request the route would refuse from being made at all.
-      if (!canEditPlanning) {
+      if (!canSeeBucketList) {
         setBucketItems([]);
         setBucketError(null);
         setBucketLoading(false);
         return;
       }
 
-      const response = await fetch(`/api/trips/${tripId}/bucket-list-items`, {
+      const response = await read(`/api/trips/${tripId}/bucket-list-items`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
@@ -1181,7 +1193,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     } finally {
       setBucketLoading(false);
     }
-  }, [canEditPlanning, resolveApiError, t, tripId]);
+  }, [canSeeBucketList, read, resolveApiError, t, tripId]);
 
   // Story 16.4. Bumped by an undo in the notice, so "Take along" reads the day's items again (a day-scoped
   // packing add is listed on the day's notice too).
@@ -2052,7 +2064,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
 
       try {
         if (previousDay?.accommodation) {
-          const previousAccommodationResponse = await fetch(
+          const previousAccommodationResponse = await read(
             `/api/trips/${tripId}/accommodations/images?tripDayId=${previousDay.id}&accommodationId=${previousDay.accommodation.id}`,
             {
               method: "GET",
@@ -2071,7 +2083,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
               : [];
           setPreviousAccommodationImages(previousImages);
 
-          const previousDocumentsResponse = await fetch(
+          const previousDocumentsResponse = await read(
             `/api/trips/${tripId}/accommodations/documents?tripDayId=${previousDay.id}&accommodationId=${previousDay.accommodation.id}`,
             {
               method: "GET",
@@ -2098,7 +2110,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
         }
 
         if (day.accommodation) {
-          const accommodationResponse = await fetch(
+          const accommodationResponse = await read(
             `/api/trips/${tripId}/accommodations/images?tripDayId=${day.id}&accommodationId=${day.accommodation.id}`,
             {
               method: "GET",
@@ -2113,7 +2125,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
               : [];
           setAccommodationImages(currentImages);
 
-          const accommodationDocumentsResponse = await fetch(
+          const accommodationDocumentsResponse = await read(
             `/api/trips/${tripId}/accommodations/documents?tripDayId=${day.id}&accommodationId=${day.accommodation.id}`,
             {
               method: "GET",
@@ -2137,7 +2149,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
         }
 
         const nextPlanItemImages: Record<string, GalleryImage[]> = {};
-        const planItemImagesResponse = await fetch(`/api/trips/${tripId}/day-plan-items/images?tripDayId=${day.id}`, {
+        const planItemImagesResponse = await read(`/api/trips/${tripId}/day-plan-items/images?tripDayId=${day.id}`, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
@@ -2164,7 +2176,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
         // activity it would be one request per card on a busy day; the route's `dayPlanItemId` is
         // optional for exactly this reason.
         const nextPlanItemDocuments: Record<string, GalleryDocument[]> = {};
-        const planItemDocumentsResponse = await fetch(
+        const planItemDocumentsResponse = await read(
           `/api/trips/${tripId}/day-plan-items/documents?tripDayId=${day.id}`,
           {
             method: "GET",
@@ -2210,7 +2222,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     };
 
     void loadImages();
-  }, [day, planItems, previousDay, tripId]);
+  }, [day, planItems, previousDay, tripId, read]);
 
   const previousStay = previousDay?.accommodation ?? null;
   const currentStay = day?.accommodation ?? null;
@@ -2795,6 +2807,32 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     </Box>
   );
   /**
+   * Story 17.1 (review). Online, a stay's notes are behind its map marker and addresses in the edit dialogs.
+   * Neither exists offline, so the cards themselves say where things are, offline only.
+   */
+  const renderOfflineWhereabouts = (
+    name: string,
+    location: { label?: string | null } | null | undefined,
+    notes?: string | null,
+  ) => {
+    if (!offline) return null;
+    const place = location?.label?.trim();
+    return (
+      <>
+        {place && place !== name ? (
+          <Typography variant="body2" data-testid="offline-place" sx={{ color: tokens.inkSoft, overflowWrap: "anywhere" }}>
+            {place}
+          </Typography>
+        ) : null}
+        {notes?.trim() ? (
+          <Typography variant="body2" data-testid="offline-stay-notes" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {notes}
+          </Typography>
+        ) : null}
+      </>
+    );
+  };
+  /**
    * DESIGN.md's amended `tl-card` (`:254`, `:260-264`): the card's bottom media row — the `photo-strip`
    * leading, the `doc-chip` group trailing, the group wrapping to a row of its own when the width
    * cannot hold both. One helper for all three `tl-card`s (previous stay, activity, current stay),
@@ -2810,7 +2848,8 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
    */
   const renderMediaRow = (images: GalleryImage[], documents: GalleryDocument[], altPrefix: string) => {
     if (images.length === 0 && documents.length === 0) return null;
-    const visibleDocuments = documents.slice(0, DOC_CHIP_VISIBLE_CAP);
+    // Story 17.1: offline every document is named on the card. The `+N` menu is for opening them.
+    const visibleDocuments = offline ? documents : documents.slice(0, DOC_CHIP_VISIBLE_CAP);
     const hiddenDocumentCount = documents.length - visibleDocuments.length;
     // Identifies this entry's chip group against the one shared `Menu` mount, for the `+N` control's
     // `aria-expanded` below. A document row belongs to exactly one stay or activity, so its id names
@@ -3587,7 +3626,8 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     setRoutePolyline(fallbackPolyline);
     setRoutingUnavailable(false);
 
-    if (!day || mapData.points.length < 2) {
+    // Story 17.1: no map offline, so nothing to request a route for.
+    if (offline || !day || mapData.points.length < 2) {
       return;
     }
 
@@ -3630,7 +3670,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
     return () => {
       active = false;
     };
-  }, [day, mapData.points, tripId]);
+  }, [day, mapData.points, offline, tripId]);
 
   if (loading) {
     // A skeleton silhouette of this screen's own layout - hero, coverage panel, stat strip, columns -
@@ -3675,9 +3715,10 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
   const heroDate = day ? formatLongDate(day.date, language) : null;
 
   const isDayGap = Boolean(day?.missingAccommodation);
-  const dayHeroImageCss = toCssUrl(
-    resolveDayImageSrc(day?.imageUrl, day?.updatedAt) ?? "/images/world-map-placeholder.svg",
-  );
+  // Story 17.1: offline the hero is a plain area; neither the picture nor the stand-in is on the device.
+  const dayHeroImageCss = offline
+    ? undefined
+    : toCssUrl(resolveDayImageSrc(day?.imageUrl, day?.updatedAt) ?? "/images/world-map-placeholder.svg");
   // One predicate for "this day has somewhere to sleep", shared with the timeline's warn treatment.
   // Both derive from the same server field (missingAccommodation is !hasAccommodation in tripRepo), so
   // the screen's two gap signals must not be computed from two different expressions.
@@ -4525,6 +4566,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
                           variant="outlined"
                         />
                       </Box>
+                      {renderOfflineWhereabouts(previousStay.name, previousStay.location, previousStay.notes)}
                       {/* Between the status row and the media row, because the media row is the card's
                           last child by DESIGN.md and the link is content, not media. The stay *name*
                           above stays plain text: the card is the edit target (Story 6.13 stretched a
@@ -4735,6 +4777,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
                                 {item.aiChangedAt ? <AiBadge sx={{ ml: 1 }} /> : null}
                               </Typography>
                               {renderPlanConflictLine(planConflictByItemId.get(item.id))}
+                              {renderOfflineWhereabouts(title, item.location)}
                               {/* The notes take their pointer events back, which is the one place the
                                   stretched overlay costs something real. Everything else on the card
                                   passes clicks down to it, and a layer that does that cannot be
@@ -4932,6 +4975,7 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
                           `canEditPlanning` via a bare `overlaidContentSx`, the previous-night one on
                           `canEditPreviousStay`; the link only needs the container it sits in to carry the
                           style, whichever flag put it there. */}
+                      {renderOfflineWhereabouts(currentStay.name, currentStay.location, currentStay.notes)}
                       {currentStay.link && isSafeLink(currentStay.link) ? (
                         <Button
                           component="a"
@@ -5069,19 +5113,22 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
               {/* Story 5.13: `canEditPlanning`, not `isOwner` - the bucket-list route and the schedule
                   route behind this panel (Story 14.1) are both owner-or-contributor. A viewer still
                   sees nothing, which matches the routes that would refuse them. */}
-              {canEditPlanning ? (
+              {canSeeBucketList ? (
                 <TripDayBucketListPanel
                   items={bucketItems}
                   loading={bucketLoading}
                   error={bucketError}
-                  onSchedule={(item) => void handleScheduleBucketItem(item)}
-                  onAdd={() => setIdeaDialog({ mode: "add" })}
-                  onEdit={(item) => setIdeaDialog({ mode: "edit", item })}
+                  onSchedule={offline ? undefined : (item) => void handleScheduleBucketItem(item)}
+                  onAdd={offline ? undefined : () => setIdeaDialog({ mode: "add" })}
+                  onEdit={offline ? undefined : (item) => setIdeaDialog({ mode: "edit", item })}
                 />
               ) : null}
             </Box>
           </Box>
 
+          {/* Story 17.1: everything from here on edits, or opens something that is not in the offline copy. */}
+          {offline ? null : (
+          <>
           <TripAccommodationDialog
             key={`stay-${stayDialogKey}`}
             open={stayOpen}
@@ -5475,6 +5522,8 @@ export default function TripDayView({ tripId, dayId, aiSuggestionsEnabled = fals
               ) : null}
             </DialogContent>
           </Dialog>
+          </>
+          )}
         </>
       )}
     </Box>

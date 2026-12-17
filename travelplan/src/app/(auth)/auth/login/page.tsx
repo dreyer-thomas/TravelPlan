@@ -11,6 +11,7 @@ import AuthTabs from "@/components/features/auth/AuthTabs";
 import { useI18n } from "@/i18n/provider";
 import { assignLocation } from "@/lib/browser/assignLocation";
 import { safeOAuthReturnTo } from "@/lib/oauth/returnTo";
+import { claimCopiesForAccount } from "@/lib/offline/copySync";
 
 type LoginFormValues = {
   email: string;
@@ -123,6 +124,9 @@ export default function LoginPage() {
       setServerError(resolveApiError(body.error?.code));
       return;
     }
+
+    // Story 17.1 (AC 11): another account's offline copies go before any of the ways on below.
+    if (body.data?.userId) await claimCopiesForAccount(body.data.userId).catch(() => undefined);
 
     setSuccess(true);
     reset({ email: "", password: "" });

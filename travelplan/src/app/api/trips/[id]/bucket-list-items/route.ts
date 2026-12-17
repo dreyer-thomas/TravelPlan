@@ -7,7 +7,6 @@ import {
   createParkedDayPlanItem,
   deleteParkedDayPlanItem,
   listParkedDayPlanItemsForTrip,
-  type ParkedDayPlanItemDetail,
   updateParkedDayPlanItem,
 } from "@/lib/repositories/bucketListRepo";
 import {
@@ -17,6 +16,7 @@ import {
   type BucketListMutationInput,
 } from "@/lib/validation/bucketListSchemas";
 import { requireSession } from "@/lib/auth/sessionGuard";
+import { toBucketListItemWire } from "@/lib/trips/bucketListWire";
 import { removeParkedItemFiles } from "@/lib/trips/parkedItemFiles";
 
 /**
@@ -74,13 +74,6 @@ const toMutationParams = (data: BucketListMutationInput) => {
   };
 };
 
-const toWire = (item: ParkedDayPlanItemDetail) => ({
-  ...item,
-  createdAt: item.createdAt.toISOString(),
-  updatedAt: item.updatedAt.toISOString(),
-  aiChangedAt: item.aiChangedAt?.toISOString() ?? null,
-});
-
 export const GET = async (request: NextRequest, context: RouteContext) => {
   const auth = await requireSession(request);
   if (auth.response) {
@@ -103,7 +96,7 @@ export const GET = async (request: NextRequest, context: RouteContext) => {
       return fail(apiError("not_found", "Trip not found"), 404);
     }
 
-    return ok({ items: items.map(toWire) });
+    return ok({ items: items.map(toBucketListItemWire) });
   } catch {
     return fail(apiError("server_error", "Unable to load bucket list items"), 500);
   }
@@ -146,7 +139,7 @@ export const POST = async (request: NextRequest, context: RouteContext) => {
       return fail(apiError("not_found", "Trip not found"), 404);
     }
 
-    return ok({ item: toWire(item) });
+    return ok({ item: toBucketListItemWire(item) });
   } catch {
     return fail(apiError("server_error", "Unable to save bucket list item"), 500);
   }
@@ -199,7 +192,7 @@ export const PATCH = async (request: NextRequest, context: RouteContext) => {
       return fail(apiError("not_found", "Bucket list item not found"), 404);
     }
 
-    return ok({ item: toWire(updated.item) });
+    return ok({ item: toBucketListItemWire(updated.item) });
   } catch {
     return fail(apiError("server_error", "Unable to update bucket list item"), 500);
   }

@@ -3,6 +3,8 @@
 import { Box, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import type { FullscreenPhoto } from "@/components/ui/FullscreenPhotoViewer";
+import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
 
@@ -59,9 +61,11 @@ const applyMarks = (text: string, marks: RichDocNode["marks"]): ReactNode => {
   }, text);
 };
 
-const renderRichNode = (node: RichDocNode, key: string, imageAltFallback: string): ReactNode => {
+const renderRichNode = (node: RichDocNode, key: string, imageAltFallback: string, offline: boolean): ReactNode => {
   const children = Array.isArray(node.content)
-    ? node.content.map((child, index) => renderRichNode(child, `${key}-${index}`, imageAltFallback)).filter(Boolean)
+    ? node.content
+        .map((child, index) => renderRichNode(child, `${key}-${index}`, imageAltFallback, offline))
+        .filter(Boolean)
     : [];
 
   if (node.type === "doc") return <Box key={key}>{children}</Box>;
@@ -89,12 +93,16 @@ const renderRichNode = (node: RichDocNode, key: string, imageAltFallback: string
   if (node.type === "listItem") return <Box key={key} component="li">{children}</Box>;
   if (node.type === "hardBreak") return <br key={key} />;
   if (node.type === "image" && typeof node.attrs?.src === "string" && isSafeLink(node.attrs.src)) {
+    const alt = typeof node.attrs.alt === "string" && node.attrs.alt.trim() ? node.attrs.alt : imageAltFallback;
+    if (offline) {
+      return <OfflineMediaPlaceholder key={key} name={alt} sx={{ width: "100%", height: 96, borderRadius: 1, my: 0.75 }} />;
+    }
     return (
       <Box
         key={key}
         component="img"
         src={node.attrs.src}
-        alt={typeof node.attrs.alt === "string" && node.attrs.alt.trim() ? node.attrs.alt : imageAltFallback}
+        alt={alt}
         data-testid="day-plan-inline-image"
         sx={{
           display: "block",
@@ -118,12 +126,13 @@ const renderRichNode = (node: RichDocNode, key: string, imageAltFallback: string
 
 export const PlanItemRichContent = ({ contentJson, fallbackText }: { contentJson: string; fallbackText: string }) => {
   const { t } = useI18n();
+  const { offline } = useOfflineState();
   const doc = parseRichDoc(contentJson);
   if (!doc) {
     return <Typography variant="body2">{fallbackText}</Typography>;
   }
 
-  const rendered = renderRichNode(doc, "root", t("trips.plan.inlineImageAlt"));
+  const rendered = renderRichNode(doc, "root", t("trips.plan.inlineImageAlt"), offline);
   if (!rendered) {
     return <Typography variant="body2">{fallbackText}</Typography>;
   }
@@ -171,6 +180,7 @@ export const MiniImageStrip = ({
   variant?: "strip" | "gallery";
 }) => {
   const { t } = useI18n();
+  const { offline } = useOfflineState();
 
   if (images.length === 0) {
     return null;
@@ -180,6 +190,26 @@ export const MiniImageStrip = ({
   const remaining = images.length - visible.length;
   const isStrip = variant === "strip";
   const size = isStrip ? 56 : 96;
+
+  if (offline) {
+    // Story 17.1: names instead of pictures, and no button, because there is nothing to enlarge.
+    return (
+      <Box display="flex" alignItems="center" gap={isStrip ? "6px" : 0.75} mt={0.75}>
+        {visible.map((image, index) => (
+          <OfflineMediaPlaceholder
+            key={image.id}
+            name={stripImageAlt(altPrefix, index)}
+            sx={{ flex: `0 0 ${size}px`, width: size, height: size, borderRadius: isStrip ? 0 : 1, fontSize: 9 }}
+          />
+        ))}
+        {remaining > 0 ? (
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+            +{remaining}
+          </Typography>
+        ) : null}
+      </Box>
+    );
+  }
 
   return (
     <Box display="flex" alignItems="center" gap={isStrip ? "6px" : 0.75} justifyContent="flex-start" mt={0.75}>

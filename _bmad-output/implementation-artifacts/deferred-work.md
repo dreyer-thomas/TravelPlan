@@ -4496,3 +4496,15 @@ severity: low
 summary: Since the GHSA-pc58-hwjq-p385 fix (16.4.5), `sendResponse` drops `content-length`, `content-encoding` and `transfer-encoding` from every app-route response. Full photo/document/ZIP/packet downloads go out chunked with no announced size (no progress total in the browser); 16.4.6 also gzips compressible handler responses (JSON). The route comment that reasons about a "committed" `Content-Length` (DW-225, DW-426 build on it) now describes a header Next removes. Truncation is still visible to clients because a destroyed chunked stream ends without its terminator. Handler unit tests call the route directly and still see the header, so they cannot catch this.
 evidence: Measured under `next start` in 8.11's browser pass (full 200 chunked without our length; a ranged 206 still carried `content-length: 100`). Options when it matters: update the comment only; or set the length at the Nginx layer / accept chunked. No functional break seen.
 status: open
+
+## Deferred from: code review of 17-1-read-the-trip-offline (2026-12-17)
+
+### DW-459: The offline worker counts an unreadable copy as a copy
+
+source_spec: `_bmad-output/implementation-artifacts/17-1-read-the-trip-offline.md`
+origin: bmad-code-review of 17-1, 2026-12-17
+location: `travelplan/src/lib/offline/worker/offlineWorker.js` (`hasCopyFor`)
+severity: low
+summary: `hasCopyFor` only checks that an entry exists. With a damaged entry or one in another format version, a live page that needs more than 5 s is replaced by "The offline copy cannot be read".
+evidence: Not reachable through a format change while `OFFLINE_FORMAT_VERSION` is 1. When it is raised, write the version as a header on the stored response and let the worker compare it.
+status: open

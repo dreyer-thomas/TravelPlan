@@ -8,6 +8,7 @@ import { getAuthMenuItems, type AuthMenuActionKey } from "@/lib/navigation/authM
 import LanguageSwitcherMenuItem from "@/components/LanguageSwitcherMenuItem";
 import type { Language } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
+import { refreshCopies, removeAllCopies } from "@/lib/offline/copySync";
 
 type HeaderMenuProps = {
   isAuthenticated: boolean;
@@ -201,8 +202,10 @@ export default function HeaderMenu({ isAuthenticated, isAdmin = false }: HeaderM
   };
 
   const handleLanguageChange = async (value: Language) => {
-    await persistLanguage(value);
+    const saved = await persistLanguage(value);
     router.refresh();
+    // Story 17.1 (AC 13): offline copies appear in the language they were saved in, so save them again.
+    if (saved && authState) void refreshCopies(value, { force: true }).catch(() => undefined);
   };
 
   const handleLogout = async () => {
@@ -230,6 +233,9 @@ export default function HeaderMenu({ isAuthenticated, isAdmin = false }: HeaderM
     }
 
     if (response.ok) {
+      // Story 17.1 (AC 11): signing out, and only this, deletes the offline copies. An expired session keeps
+      // them. If it fails, the user is signed out all the same; the next sign-in deletes another account's.
+      await removeAllCopies().catch(() => undefined);
       setAuthState(false);
       router.push("/");
       router.refresh();

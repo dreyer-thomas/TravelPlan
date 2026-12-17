@@ -40,6 +40,8 @@ export const toWire = (item: PackingItemDetail) => ({
   aiChangedAt: item.aiChangedAt?.toISOString() ?? null,
 });
 
+export type PackingItemWire = ReturnType<typeof toWire>;
+
 /** CSRF, session, trip id and the writer gate (viewer 403, outsider 404), then the JSON body. */
 type WriteGate = { response: Response } | { response?: undefined; userId: string; tripId: string; rawPayload: unknown };
 

@@ -27,6 +27,7 @@ import {
   usePackingCategoryOptions,
   type PackingItemWire,
 } from "@/components/features/trips/TripPackingList";
+import { useTripReader } from "@/components/features/offline/TripReadProvider";
 import { groupPackingItems, PACKING_CATEGORY_MAX, PACKING_ITEM_NAME_MAX, packingNameKey } from "@/lib/trips/packingList";
 
 /**
@@ -79,6 +80,7 @@ type TripDayPackingSectionProps = {
 
 export default function TripDayPackingSection({ tripId, dayId, canEdit, refreshKey = 0 }: TripDayPackingSectionProps) {
   const { t, language } = useI18n();
+  const read = useTripReader();
   const { tokens } = useTheme().palette;
   const locale = INTL_LOCALES[language];
 
@@ -116,7 +118,7 @@ export default function TripDayPackingSection({ tripId, dayId, canEdit, refreshK
     let active = true;
     const load = async () => {
       try {
-        const response = await fetch(`/api/trips/${tripId}/packing-items`, {
+        const response = await read(`/api/trips/${tripId}/packing-items`, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
@@ -144,7 +146,7 @@ export default function TripDayPackingSection({ tripId, dayId, canEdit, refreshK
     return () => {
       active = false;
     };
-  }, [t, tripId, dayId, refreshKey, reloadKey]);
+  }, [read, t, tripId, dayId, refreshKey, reloadKey]);
 
   const ensureCsrfToken = useCallback(async () => {
     if (csrfToken) return csrfToken;

@@ -1,6 +1,7 @@
 import { AppBar, Box, Container, Toolbar, Typography } from "@mui/material";
 import { cookies } from "next/headers";
 import HeaderMenu from "@/components/HeaderMenu";
+import OfflineCopyKeeper from "@/components/features/offline/OfflineCopyKeeper";
 import { isAdminUser } from "@/lib/auth/adminAccess";
 import { verifySessionJwt } from "@/lib/auth/jwt";
 import { getServerT } from "@/i18n/server";
@@ -22,54 +23,60 @@ import { getServerT } from "@/i18n/server";
  * anonymous, so the header offered Login and Register on every page in the `(routes)` group while the rest of
  * the page went on treating them as signed in. A database failure now costs the administration row and
  * nothing else.
+ *
+ * Story 17.1: also the user's id, for `OfflineCopyKeeper`. It comes from the token alone, so a database
+ * failure does not withhold it.
  */
 const resolveAuthState = async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get("session")?.value;
-  if (!token) return { isAuthenticated: false, isAdmin: false };
+  if (!token) return { isAuthenticated: false, isAdmin: false, userId: null };
 
   let userId: string;
   try {
     userId = (await verifySessionJwt(token)).sub;
   } catch {
-    return { isAuthenticated: false, isAdmin: false };
+    return { isAuthenticated: false, isAdmin: false, userId: null };
   }
 
   try {
-    return { isAuthenticated: true, isAdmin: await isAdminUser(userId) };
+    return { isAuthenticated: true, isAdmin: await isAdminUser(userId), userId };
   } catch {
     // The session is good; only the role is unknown. Withholding the row is the safe direction - the page
     // and every `/api/admin/*` route re-check it anyway, so a false negative here costs a navigation and a
     // false positive would put a non-admin in front of a surface that deletes accounts.
-    return { isAuthenticated: true, isAdmin: false };
+    return { isAuthenticated: true, isAdmin: false, userId };
   }
 };
 
 export default async function AppHeader() {
-  const { isAuthenticated, isAdmin } = await resolveAuthState();
+  const { isAuthenticated, isAdmin, userId } = await resolveAuthState();
   const t = await getServerT();
 
   return (
-    <AppBar
-      position="static"
-      color="transparent"
-      elevation={0}
-      sx={{
-        borderBottom: "1px solid rgba(17, 18, 20, 0.08)",
-        backdropFilter: "blur(8px)",
-        backgroundColor: "rgba(255, 255, 255, 0.92)",
-      }}
-    >
-      <Container maxWidth="lg">
-        <Toolbar disableGutters sx={{ minHeight: 72, display: "flex", justifyContent: "space-between" }}>
-          <Box display="flex" alignItems="center" gap={2}>
-            <Typography variant="h6" fontWeight={700} sx={{ letterSpacing: "0.12em", textTransform: "uppercase" }}>
-              {t("app.brand")}
-            </Typography>
-          </Box>
-          <HeaderMenu isAuthenticated={isAuthenticated} isAdmin={isAdmin} />
-        </Toolbar>
-      </Container>
-    </AppBar>
+    <>
+      <AppBar
+        position="static"
+        color="transparent"
+        elevation={0}
+        sx={{
+          borderBottom: "1px solid rgba(17, 18, 20, 0.08)",
+          backdropFilter: "blur(8px)",
+          backgroundColor: "rgba(255, 255, 255, 0.92)",
+        }}
+      >
+        <Container maxWidth="lg">
+          <Toolbar disableGutters sx={{ minHeight: 72, display: "flex", justifyContent: "space-between" }}>
+            <Box display="flex" alignItems="center" gap={2}>
+              <Typography variant="h6" fontWeight={700} sx={{ letterSpacing: "0.12em", textTransform: "uppercase" }}>
+                {t("app.brand")}
+              </Typography>
+            </Box>
+            <HeaderMenu isAuthenticated={isAuthenticated} isAdmin={isAdmin} />
+          </Toolbar>
+        </Container>
+      </AppBar>
+      {userId ? <OfflineCopyKeeper accountId={userId} /> : null}
+    </>
   );
 }

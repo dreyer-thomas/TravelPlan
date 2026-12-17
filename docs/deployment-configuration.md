@@ -271,6 +271,21 @@ survived the story's own test suite and its browser pass, both of which talked t
 — behind the same `/uploads/trips/<tripId>/…` scheme. Any proxy rule that bypasses the handler
 publishes them.
 
+## Reverse proxy — the offline files
+
+Story 17.1 added three addresses that nginx must pass to the app unchanged, like everything else under
+`location /`: `/sw.js`, `/manifest.webmanifest` and `/offline`.
+
+- **No `expires` and no added `Cache-Control`.** `/sw.js` is served `no-cache` by the app. Browsers ask for it
+  to find out whether there is a new version, and it is also the only way to switch the worker off.
+- **No static block that catches it.** An extension-based block such as `location ~* \.(js|css)$` would answer
+  `/sw.js` from the filesystem with a `404`, as happened to `/uploads/` above. If such a block is ever added,
+  exempt the file with `location = /sw.js { proxy_pass http://127.0.0.1:3001; … }`.
+- All three are reachable without a session. They contain no personal data.
+
+Check with `curl -sI https://<host>/sw.js`; the expected answer is in
+[deployment-guide.md](deployment-guide.md#offline-reading-and-the-service-worker).
+
 ## The systemd unit
 
 `/etc/systemd/system/TravelPlan.service`. The shape that matters:

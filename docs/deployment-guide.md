@@ -270,6 +270,51 @@ curl -s -b /tmp/cj -X POST http://127.0.0.1:3001/api/auth/login \
 `invalid_credentials` + **`401`** means a user lookup reached SQLite and answered. **`500`** means the
 native module failed to load, whatever the rest of the site appears to do.
 
+## Offline reading and the service worker
+
+Since Story 17.1 a user can save a trip on a device and read it there without a connection. The part that
+lives in the browser is a **service worker**, a script the browser keeps and runs for the whole site. It is
+served by the app at `/sw.js` (`travelplan/src/app/sw.js/route.ts`), and only a device with a saved trip runs
+it. It shows the offline page (`/offline`) when a trip page cannot be loaded: no connection, no answer within
+5 seconds, or `502`, `503` and `504`. A deploy therefore shows saved trips as "offline" while the service is
+stopped. That is intended.
+
+Nothing has to be set up. Each build has its own build id in `/sw.js`, so browsers fetch the new offline page
+by themselves the next time the app is used.
+
+### Check after a deploy
+
+```sh
+curl -sI https://<host>/sw.js
+```
+
+It must answer `200` with `content-type: text/javascript`, `cache-control: no-cache` and
+`x-travelplan-build: <build id>`. If `expires` or another `cache-control` shows up, the proxy adds it; see
+[deployment-configuration.md](deployment-configuration.md#reverse-proxy--the-offline-files).
+
+### Emergency switch: turning the worker off on all devices
+
+For the case that the worker does harm, such as pages that stay old or do not load on devices with a saved
+trip.
+
+**Do not delete the `/sw.js` route, and do not block the address in nginx.** A browser that gets a `404` for
+its worker keeps the old one running. The worker has to be replaced by one that removes itself:
+
+1. In `travelplan/src/lib/offline/config.ts`, set `OFFLINE_READING_ENABLED` to `false`.
+2. Commit, push and deploy as usual.
+3. Check that the replacement is served. This must print a number above 0:
+
+   ```sh
+   curl -s https://<host>/sw.js | grep -c 'registration.unregister'
+   ```
+
+Every device then switches itself off the next time it opens TravelPlan with a connection: the browser
+fetches the new `/sw.js`, which deletes all offline copies and unregisters itself. The app no longer offers to
+save trips. Nothing on the server is affected, and the users' trips are not touched; only the copies on the
+devices are gone. A device that stays offline keeps its copy until it is online again.
+
+To turn it on again, set the constant back to `true` and deploy. Users save their trips again.
+
 ## Changing TravelPlan's Node version
 
 The two applications are separated **only** by their unit files. Both `ExecStart` lines invoke `npm`,

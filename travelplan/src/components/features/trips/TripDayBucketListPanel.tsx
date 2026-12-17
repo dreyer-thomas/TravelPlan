@@ -23,8 +23,8 @@ type TripDayBucketListPanelProps<T extends BucketListItem> = {
   items: T[];
   loading: boolean;
   error: string | null;
-  /** Story 14.1: "+" moves the idea itself onto this day (no dialog). */
-  onSchedule: (item: T) => void;
+  /** Story 14.1: "+" moves the idea itself onto this day (no dialog). Absent on the offline pages (Story 17.1). */
+  onSchedule?: (item: T) => void;
   /** Story 14.1 (Tommy's Q3 ruling): *Idee hinzufügen* here too; the header "+" opens the parked dialog. */
   onAdd?: () => void;
   /** Story 14.2 (Tommy's request): a row's pencil opens the idea in the parked dialog, as on the overview. */
@@ -157,19 +157,21 @@ export default function TripDayBucketListPanel<T extends BucketListItem>({
                     <PencilIcon />
                   </IconButton>
                 ) : null}
-                {/* The visible circle stays the mockup's 24px, but the hit area is padded out to the
-                    44px floor - EXPERIENCE.md names this affordance specifically as one that was
-                    previously undersized. */}
-                <IconButton
-                  aria-label={t("trips.bucketList.addToDayAction")}
-                  className={BUCKET_ROW_ACTION_CLASS}
-                  onClick={() => onSchedule(item)}
-                  sx={addCircleSx}
-                >
-                  <Box className="bucket-add-circle">
-                    <PlusIcon />
-                  </Box>
-                </IconButton>
+                {onSchedule ? (
+                  // The visible circle stays the mockup's 24px, but the hit area is padded out to the
+                  // 44px floor - EXPERIENCE.md names this affordance specifically as one that was
+                  // previously undersized.
+                  <IconButton
+                    aria-label={t("trips.bucketList.addToDayAction")}
+                    className={BUCKET_ROW_ACTION_CLASS}
+                    onClick={() => onSchedule(item)}
+                    sx={addCircleSx}
+                  >
+                    <Box className="bucket-add-circle">
+                      <PlusIcon />
+                    </Box>
+                  </IconButton>
+                ) : null}
               </Box>
             );
           })}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
+import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 import {
   buildDayMapPanelData,
   buildTripDayMapItems,
@@ -52,6 +53,8 @@ export default function TripDayMapPanel({
   onMarkerClick,
 }: TripDayMapPanelProps) {
   const { t } = useI18n();
+  // Story 17.1: no tiles, no map page and no map code without a connection; the list below stays.
+  const { offline } = useOfflineState();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
   const expandLabel = t("trips.dayView.mapExpand");
@@ -71,26 +74,47 @@ export default function TripDayMapPanel({
           <Typography variant="labelCaps" component="h6" sx={{ color: tokens.inkSoft }}>
             {t("trips.dayView.mapTitle")}
           </Typography>
-          <Tooltip title={expandLabel} enterDelay={0}>
-            <span>
-              <IconButton
-                size="small"
-                aria-label={expandLabel}
-                component={expandHref ? Link : "button"}
-                href={expandHref}
-                disabled={!expandHref}
-                onClick={expandHref ? onExpandClick : undefined}
-                data-testid="day-map-expand"
-              >
-                <SvgIcon fontSize="inherit">
-                  <path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zm4 14v-4h2v6h-6v-2h4zM4 14h2v4h4v2H4v-6z" />
-                </SvgIcon>
-              </IconButton>
-            </span>
-          </Tooltip>
+          {!offline && (
+            <Tooltip title={expandLabel} enterDelay={0}>
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label={expandLabel}
+                  component={expandHref ? Link : "button"}
+                  href={expandHref}
+                  disabled={!expandHref}
+                  onClick={expandHref ? onExpandClick : undefined}
+                  data-testid="day-map-expand"
+                >
+                  <SvgIcon fontSize="inherit">
+                    <path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zm4 14v-4h2v6h-6v-2h4zM4 14h2v4h4v2H4v-6z" />
+                  </SvgIcon>
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
         </Box>
 
-        {loading ? (
+        {offline ? (
+          <Box
+            data-testid="offline-map-note"
+            sx={{
+              height: DAY_MAP_PANEL_HEIGHT,
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              borderRadius: "6px",
+              border: "1px dashed",
+              borderColor: tokens.border,
+              px: 2,
+              textAlign: "center",
+            }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {t("offline.map")}
+            </Typography>
+          </Box>
+        ) : loading ? (
           <Skeleton variant="rectangular" height={DAY_MAP_PANEL_HEIGHT} sx={{ borderRadius: "6px" }} />
         ) : points.length === 0 ? (
           /* DW-56: an empty `points` array beside a failed load is not an empty day, and saying "no
@@ -135,7 +159,7 @@ export default function TripDayMapPanel({
             populated preview is always paired with a text summary and a real link to the full map.
             Gated on points as well as expandHref - a caption reading "0 stops" beside the "no
             locations" placeholder, linking to a map with nothing on it, is worse than no caption. */}
-        {expandHref && !loading && points.length > 0 ? (
+        {expandHref && !offline && !loading && points.length > 0 ? (
           <Typography
             component={Link}
             href={expandHref}

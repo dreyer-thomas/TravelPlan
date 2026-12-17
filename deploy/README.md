@@ -77,6 +77,15 @@ TravelPlan can be added to Claude as a custom connector (remote MCP server with 
 - **State:** codes and tokens live in the database (`oauth_authorization_codes`, `oauth_tokens`, hashed),
   so connections survive restarts and deploys.
 
+## Offline reading (Story 17.1)
+
+- **Nginx:** must pass `/sw.js`, `/manifest.webmanifest` and `/offline` to the app and must not add `expires`.
+- **Check after a deploy:** `curl -sI https://plan.dreyer-travels.de/sw.js` must answer `200` with
+  `text/javascript`, `no-cache` and `x-travelplan-build`.
+- **Emergency switch:** `OFFLINE_READING_ENABLED = false` in `travelplan/src/lib/offline/config.ts`, then
+  deploy. Deleting `/sw.js` does **not** switch it off. Steps:
+  [deployment guide](../docs/deployment-guide.md#offline-reading-and-the-service-worker).
+
 ## Known open items
 
 Tracked in `_bmad-output/implementation-artifacts/deferred-work.md`, not fixed in the committed copy,

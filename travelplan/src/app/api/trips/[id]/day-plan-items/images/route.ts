@@ -19,6 +19,7 @@ import {
   dayPlanItemImageUploadSchema,
 } from "@/lib/validation/imageGallerySchemas";
 import { requireSession } from "@/lib/auth/sessionGuard";
+import { toItemImageWire } from "@/lib/trips/mediaWire";
 import { removeManagedMediaFile } from "@/lib/trips/mediaCleanup";
 import {
   getDayPlanItemImageUploadDir,
@@ -90,14 +91,7 @@ export const GET = async (request: NextRequest, context: RouteContext) => {
   }
 
   return ok({
-    images: images.map((image) => ({
-      id: image.id,
-      dayPlanItemId: image.dayPlanItemId,
-      imageUrl: image.imageUrl,
-      sortOrder: image.sortOrder,
-      // Story 15.7. When the connector attached it; the marker undo restores (thumbnails show no badge).
-      aiChangedAt: image.aiChangedAt ? image.aiChangedAt.toISOString() : null,
-    })),
+    images: images.map(toItemImageWire),
   });
 };
 

@@ -5,6 +5,7 @@ import { CSRF_COOKIE_NAME, validateCsrf } from "@/lib/security/csrf";
 import { createTripSchema } from "@/lib/validation/tripSchemas";
 import { createTripWithDays, listTripsForUser } from "@/lib/repositories/tripRepo";
 import { requireSession } from "@/lib/auth/sessionGuard";
+import { toTripSummaryWire } from "@/lib/trips/tripWire";
 
 export const POST = async (request: NextRequest) => {
   const csrfCookie = request.cookies.get(CSRF_COOKIE_NAME)?.value;
@@ -88,26 +89,7 @@ export const GET = async (request: NextRequest) => {
         // truncated one and would present the cap's output as the whole account. A sibling of
         // `trips` rather than a field on each row, because it describes the response, not a trip.
         totalCount,
-        trips: trips.map((trip) => ({
-          id: trip.id,
-          name: trip.name,
-          // Owned, or reached through a membership and with which role. The list is owner-OR-member,
-          // so without this the dashboard cannot tell somebody else's trip from the account's own.
-          accessRole: trip.accessRole,
-          startDate: trip.startDate.toISOString(),
-          endDate: trip.endDate.toISOString(),
-          dayCount: trip.dayCount,
-          heroImageUrl: trip.heroImageUrl,
-          // Versions the otherwise-stable `hero.<ext>` URL on the dashboard cards.
-          updatedAt: trip.updatedAt.toISOString(),
-          // Raw counts only. Trip *status* depends on "today" and on the viewer's timezone, neither
-          // of which the server knows, so it is derived in the component instead.
-          openDayCount: trip.openDayCount,
-          planItemCount: trip.planItemCount,
-          plannedCostTotal: trip.plannedCostTotal,
-          startLocationLabel: trip.startLocationLabel,
-          destinationLocationLabel: trip.destinationLocationLabel,
-        })),
+        trips: trips.map(toTripSummaryWire),
       },
       // Same treatment `/api/users` and `/api/admin/users` give their per-account bodies, and this
       // one earned it: since the list became owner-OR-member the payload carries other people's trip

@@ -20,6 +20,8 @@ import {
 import Link from "next/link";
 import { useI18n } from "@/i18n/provider";
 import { formatMessage } from "@/i18n";
+import { useTripReader } from "@/components/features/offline/TripReadProvider";
+import { OFFLINE_UNAVAILABLE_CODE } from "@/lib/offline/copyReader";
 import { formatCostOriginal } from "@/lib/trips/convertCost";
 import { formatCost } from "@/lib/trips/formatCost";
 import { parsePlanText } from "@/components/features/trips/TripDayPlanItemContent";
@@ -283,6 +285,7 @@ const buildMonthlyGroups = (days: TripDay[], t: ReturnType<typeof useI18n>["t"])
 
 export default function TripCostOverview({ tripId }: TripCostOverviewProps) {
   const { language, t } = useI18n();
+  const read = useTripReader();
 
   const theme = useTheme();
   const tokens = theme.palette.tokens;
@@ -373,7 +376,7 @@ export default function TripCostOverview({ tripId }: TripCostOverviewProps) {
       setError(null);
       setNotFound(false);
       try {
-        const response = await fetch(`/api/trips/${tripId}`, { method: "GET", credentials: "include", cache: "no-store" });
+        const response = await read(`/api/trips/${tripId}`, { method: "GET", credentials: "include", cache: "no-store" });
         const body = (await response.json()) as ApiEnvelope<TripDetail>;
 
         if (response.status === 404 || body.error?.code === "not_found") {
@@ -395,6 +398,8 @@ export default function TripCostOverview({ tripId }: TripCostOverviewProps) {
                 return t("errors.server");
               case "invalid_json":
                 return t("errors.invalidJson");
+              case OFFLINE_UNAVAILABLE_CODE:
+                return t("errors.offlineUnavailable");
               default:
                 return t("trips.detail.loadError");
             }
@@ -426,7 +431,7 @@ export default function TripCostOverview({ tripId }: TripCostOverviewProps) {
     return () => {
       isMounted = false;
     };
-  }, [tripId, t]);
+  }, [read, tripId, t]);
 
   const sortedDays = useMemo(() => [...(detail?.days ?? [])].sort(compareTripDaysChronologically), [detail?.days]);
   const monthlyGroups = useMemo(() => buildMonthlyGroups(sortedDays, t), [sortedDays, t]);

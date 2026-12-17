@@ -8,6 +8,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "TravelPlan",
   description: "TravelPlan trip planning",
+  // Story 17.1: opened from the home screen of an iPhone or iPad, the app runs without browser bars.
+  appleWebApp: { capable: true, title: "TravelPlan", statusBarStyle: "default" },
 };
 
 export default async function RootLayout({

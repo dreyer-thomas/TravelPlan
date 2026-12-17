@@ -3,7 +3,7 @@ import path from "node:path";
 import { prisma } from "@/lib/db/prisma";
 import { type PaymentDetail, toPaymentDetails } from "@/lib/repositories/paymentDetail";
 import { createAccountWithTemporaryPassword } from "@/lib/repositories/userRepo";
-import { Prisma } from "@/generated/prisma/client";
+import { Prisma, type Trip } from "@/generated/prisma/client";
 import type { DayPlanItemScheduleMode, TravelSegmentItemType, TravelTransportType } from "@/generated/prisma/enums";
 import { deriveTripAccessRole, mapTripMemberRole, type TripAccessRole } from "@/lib/auth/tripAccessRole";
 import { buildDayMapPanelData, buildTripDayMapItems, type TripDayMapPanelData } from "@/lib/trips/dayMapData";
@@ -914,6 +914,60 @@ export const buildTripAggregateQuery = (tripIds: string[]): Prisma.Sql => {
 `;
 };
 
+/** The membership `include` of the trips list: what `deriveTripAccessRole` needs, and nothing more. */
+const tripSummaryInclude = (userId: string) =>
+  ({
+    members: {
+      where: { userId },
+      // `userId` rides along unused by this query's own shaping: `deriveTripAccessRole` matches on
+      // it rather than trusting `members[0]`, so the `where` above is no longer the only thing
+      // standing between a caller and somebody else's role.
+      select: { userId: true, role: true },
+      take: 1,
+    },
+  }) satisfies Prisma.TripInclude;
+
+/** One row of the trips list. `aggregate` is missing for a trip with no days, which is the same as four zeros. */
+const toTripSummary = (trip: Trip, accessRole: TripAccessRole, aggregate: TripAggregateRow | undefined): TripSummary => {
+  return {
+    id: trip.id,
+    name: trip.name,
+    accessRole,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    // `Number(...)` on all four because the adapter really does hand back `bigint` for a raw
+    // statement's computed columns - see `TripAggregateRow`. Without it `TripSummary`'s `number`
+    // fields carry `bigint`s that pass every arithmetic step and then throw
+    // "Do not know how to serialize a BigInt" inside the route's `ok(...)`.
+    dayCount: Number(aggregate?.dayCount ?? 0),
+    heroImageUrl: trip.heroImageUrl,
+    updatedAt: trip.updatedAt,
+    openDayCount: Number(aggregate?.openDayCount ?? 0),
+    planItemCount: Number(aggregate?.planItemCount ?? 0),
+    plannedCostTotal: Number(aggregate?.plannedCostTotal ?? 0),
+    startLocationLabel: trip.startLocationLabel,
+    destinationLocationLabel: trip.destinationLocationLabel,
+  };
+};
+
+/**
+ * Story 17.1. The trip's row of `listTripsForUser` on its own, for the offline bundle. Not looked up in that
+ * list: it is capped at `TRIPS_LIST_LIMIT`, so an old trip could be missing from it. `null` without access.
+ */
+export const getTripSummaryForUser = async (userId: string, tripId: string): Promise<TripSummary | null> => {
+  const where: Prisma.TripWhereInput = { id: tripId, OR: [{ userId }, { members: { some: { userId } } }] };
+  const trip = await prisma.trip.findFirst({ where, include: tripSummaryInclude(userId) });
+  if (!trip) {
+    return null;
+  }
+  const accessRole = deriveTripAccessRole(userId, trip);
+  if (accessRole === null) {
+    return null;
+  }
+  const [aggregate] = await prisma.$queryRaw<TripAggregateRow[]>(buildTripAggregateQuery([trip.id]));
+  return toTripSummary(trip, accessRole, aggregate);
+};
+
 export const listTripsForUser = async (userId: string): Promise<TripListPage> => {
   // One `findMany`, not one query per trip: calling `getTripWithDaysForUser` in a loop would issue a
   // raw query plus a full day/plan-item/travel-segment tree for every row on the landing surface.
@@ -953,16 +1007,7 @@ export const listTripsForUser = async (userId: string): Promise<TripListPage> =>
       where,
       orderBy: [{ startDate: "desc" }, { id: "desc" }],
       take: TRIPS_LIST_LIMIT,
-      include: {
-        members: {
-          where: { userId },
-          // `userId` rides along unused by this query's own shaping: `deriveTripAccessRole` matches on
-          // it rather than trusting `members[0]`, so the `where` above is no longer the only thing
-          // standing between a caller and somebody else's role.
-          select: { userId: true, role: true },
-          take: 1,
-        },
-      },
+      include: tripSummaryInclude(userId),
     }),
     prisma.trip.count({ where }),
   ]);
@@ -1004,30 +1049,7 @@ export const listTripsForUser = async (userId: string): Promise<TripListPage> =>
   // "showing N of M" line and whether it offers the create-your-first-trip card, so the drift is
   // accepted rather than transacted away.
   return {
-    trips: accessible.map(({ trip, accessRole }) => {
-      // No row at all for a trip with no days, which is the same thing as four zeros here.
-      const aggregate = aggregatesByTripId.get(trip.id);
-
-      return {
-        id: trip.id,
-        name: trip.name,
-        accessRole,
-        startDate: trip.startDate,
-        endDate: trip.endDate,
-        // `Number(...)` on all four because the adapter really does hand back `bigint` for a raw
-        // statement's computed columns - see `TripAggregateRow`. Without it `TripSummary`'s `number`
-        // fields carry `bigint`s that pass every arithmetic step and then throw
-        // "Do not know how to serialize a BigInt" inside the route's `ok(...)`.
-        dayCount: Number(aggregate?.dayCount ?? 0),
-        heroImageUrl: trip.heroImageUrl,
-        updatedAt: trip.updatedAt,
-        openDayCount: Number(aggregate?.openDayCount ?? 0),
-        planItemCount: Number(aggregate?.planItemCount ?? 0),
-        plannedCostTotal: Number(aggregate?.plannedCostTotal ?? 0),
-        startLocationLabel: trip.startLocationLabel,
-        destinationLocationLabel: trip.destinationLocationLabel,
-      };
-    }),
+    trips: accessible.map(({ trip, accessRole }) => toTripSummary(trip, accessRole, aggregatesByTripId.get(trip.id))),
     totalCount,
   };
 };

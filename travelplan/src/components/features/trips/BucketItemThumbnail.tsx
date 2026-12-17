@@ -1,6 +1,8 @@
 "use client";
 
 import { Box } from "@mui/material";
+import OfflineMediaPlaceholder from "@/components/features/offline/OfflineMediaPlaceholder";
+import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 
 /**
  * Story 14.1, DESIGN.md `bucket-item`. The first picture of a bucket-list idea: a 40px square at the
@@ -14,7 +16,16 @@ import { Box } from "@mui/material";
 export const BUCKET_ITEM_THUMBNAIL_PX = 40;
 
 export default function BucketItemThumbnail({ imageUrl }: { imageUrl: string | null }) {
+  const { offline } = useOfflineState();
   if (!imageUrl) return null;
+  if (offline) {
+    return (
+      <OfflineMediaPlaceholder
+        name=""
+        sx={{ width: BUCKET_ITEM_THUMBNAIL_PX, height: BUCKET_ITEM_THUMBNAIL_PX, flexShrink: 0 }}
+      />
+    );
+  }
   return (
     <Box
       component="img"

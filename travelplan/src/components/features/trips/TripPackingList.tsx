@@ -25,12 +25,14 @@ import {
 import { formatMessage, INTL_LOCALES } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
 import AiBadge from "@/components/ui/AiBadge";
+import { useOfflineState, useTripReader } from "@/components/features/offline/TripReadProvider";
 import AiChangesNotice from "@/components/features/trips/AiChangesNotice";
 import PackingCopyDialog from "@/components/features/trips/PackingCopyDialog";
 import { DialogTitleWithClose } from "@/components/ui/DialogCloseButton";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, PencilIcon } from "@/components/features/trips/TripIcons";
 import { formatShortDate } from "@/lib/trips/formatShortDate";
 import { canTripAccessRoleWrite, type TripAccessRole } from "@/lib/auth/tripAccessRole";
+import { OFFLINE_UNAVAILABLE_CODE } from "@/lib/offline/copyReader";
 import {
   PackingNameWithTags,
   PackingTagInput,
@@ -202,6 +204,8 @@ export const packingApiErrorMessage = (t: (key: string) => string, code?: string
       return t("trips.packingList.notNeededError");
     case "too_many_tags":
       return t("trips.packingList.tooManyTags");
+    case OFFLINE_UNAVAILABLE_CODE:
+      return t("errors.offlineUnavailable");
     default:
       return t("trips.packingList.saveError");
   }
@@ -238,6 +242,8 @@ type TripPackingListProps = {
 
 export default function TripPackingList({ tripId }: TripPackingListProps) {
   const { t, language } = useI18n();
+  const read = useTripReader();
+  const { offline } = useOfflineState();
   const { tokens } = useTheme().palette;
   const locale = INTL_LOCALES[language];
 
@@ -305,7 +311,7 @@ export default function TripPackingList({ tripId }: TripPackingListProps) {
   // Per-item sequence of tick requests: only the latest one's answer (or failure) touches the row.
   const toggleSeq = useRef(new Map<string, number>());
 
-  const canEdit = canTripAccessRoleWrite(accessRole);
+  const canEdit = canTripAccessRoleWrite(accessRole) && !offline;
 
   const resolveApiError = useCallback((code?: string) => packingApiErrorMessage(t, code), [t]);
 
@@ -313,7 +319,7 @@ export default function TripPackingList({ tripId }: TripPackingListProps) {
     let active = true;
     const load = async () => {
       try {
-        const response = await fetch(`/api/trips/${tripId}/packing-items`, {
+        const response = await read(`/api/trips/${tripId}/packing-items`, {
           method: "GET",
           credentials: "include",
           cache: "no-store",
@@ -377,7 +383,7 @@ export default function TripPackingList({ tripId }: TripPackingListProps) {
     return () => {
       active = false;
     };
-  }, [t, tripId, reloadKey]);
+  }, [read, t, tripId, reloadKey]);
 
   const reloadAfterAiUndo = useCallback(() => setReloadKey((key) => key + 1), []);
 

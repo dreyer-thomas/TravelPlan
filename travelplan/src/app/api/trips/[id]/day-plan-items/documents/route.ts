@@ -18,6 +18,7 @@ import {
 } from "@/lib/validation/documentGallerySchemas";
 import { requireSession } from "@/lib/auth/sessionGuard";
 import { DOCUMENT_LIMIT_ERROR_MESSAGE, sanitizeDocumentFileName } from "@/lib/trips/documentUploads";
+import { toItemDocumentWire } from "@/lib/trips/mediaWire";
 import { removeManagedMediaFile } from "@/lib/trips/mediaCleanup";
 import {
   getDayPlanItemDocumentUploadDir,
@@ -132,15 +133,7 @@ export const GET = async (request: NextRequest, context: RouteContext) => {
   }
 
   return ok({
-    documents: documents.map((document) => ({
-      id: document.id,
-      dayPlanItemId: document.dayPlanItemId,
-      documentUrl: document.documentUrl,
-      fileName: document.fileName,
-      sortOrder: document.sortOrder,
-      // Story 15.7. When the connector attached it (the chip's KI/AI badge); `null` for an app upload.
-      aiChangedAt: document.aiChangedAt ? document.aiChangedAt.toISOString() : null,
-    })),
+    documents: documents.map(toItemDocumentWire),
   });
 };
 

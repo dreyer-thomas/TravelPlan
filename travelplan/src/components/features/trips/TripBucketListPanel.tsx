@@ -22,6 +22,7 @@ import AiBadge from "@/components/ui/AiBadge";
 import { DialogTitleWithClose } from "@/components/ui/DialogCloseButton";
 import { useOpenInstanceKey } from "@/components/ui/DialogShell";
 import BucketItemThumbnail, { BUCKET_ITEM_THUMBNAIL_PX } from "@/components/features/trips/BucketItemThumbnail";
+import { useTripReader } from "@/components/features/offline/TripReadProvider";
 import TripDayPlanDialog from "@/components/features/trips/TripDayPlanDialog";
 import {
   ChevronDownIcon,
@@ -41,6 +42,8 @@ type ApiEnvelope<T> = {
 
 type TripBucketListPanelProps = {
   tripId: string;
+  /** Story 17.1: the offline pages show the ideas without any control that writes. */
+  readOnly?: boolean;
 };
 
 type IdeaDialog = { mode: "add" } | { mode: "edit"; item: BucketListItem };
@@ -86,7 +89,8 @@ export const BUCKET_LIST_MAX_HEIGHT_PX = BUCKET_ROW_HEIGHT_PX * BUCKET_LIST_VISI
  * open the activity dialog in parked mode; deleting keeps its confirmation, and removes the idea's
  * pictures and documents with it.
  */
-export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps) {
+export default function TripBucketListPanel({ tripId, readOnly = false }: TripBucketListPanelProps) {
+  const readItems = useTripReader();
   const { t } = useI18n();
   const theme = useTheme();
   const tokens = theme.palette.tokens;
@@ -131,6 +135,8 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
         // used to answer `not_found`. Without this branch the fallback would still say "it is not there".
         case "forbidden":
           return t("errors.forbidden");
+        case "offline_unavailable":
+          return t("errors.offlineUnavailable");
         default:
           return fallback ?? t("trips.bucketList.loadError");
       }
@@ -145,7 +151,7 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
    */
   const fetchItems = useCallback(async (): Promise<{ items: BucketListItem[]; error: string | null }> => {
     try {
-      const response = await fetch(`/api/trips/${tripId}/bucket-list-items`, {
+      const response = await readItems(`/api/trips/${tripId}/bucket-list-items`, {
         method: "GET",
         credentials: "include",
         cache: "no-store",
@@ -158,7 +164,7 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
     } catch {
       return { items: [], error: t("trips.bucketList.loadError") };
     }
-  }, [resolveApiError, t, tripId]);
+  }, [readItems, resolveApiError, t, tripId]);
 
   const applyItems = useCallback((result: { items: BucketListItem[]; error: string | null }) => {
     setItems(result.items);
@@ -304,34 +310,38 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
               >
                 {isCollapsed ? <ChevronDownIcon /> : <ChevronUpIcon />}
               </IconButton>
-              {/* The visible circle stays the mockup's 24px, but the hit area is padded out to the
-                  44px floor - matches the pattern established in TripDayBucketListPanel. */}
-              <IconButton
-                aria-label={t("trips.bucketList.addAction")}
-                title={t("trips.bucketList.addAction")}
-                onClick={() => setDialog({ mode: "add" })}
-                sx={{
-                  width: 44,
-                  height: 44,
-                  padding: 0,
-                  color: theme.palette.primary.main,
-                  "& .bucket-add-circle": {
-                    width: 24,
-                    height: 24,
-                    borderRadius: "50%",
-                    border: "1px solid",
-                    borderColor: tokens.borderStrong,
-                    backgroundColor: tokens.card,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  },
-                }}
-              >
-                <Box className="bucket-add-circle">
-                  <PlusIcon />
-                </Box>
-              </IconButton>
+              {!readOnly && (
+                <>
+                  {/* The visible circle stays the mockup's 24px, but the hit area is padded out to the
+                      44px floor - matches the pattern established in TripDayBucketListPanel. */}
+                  <IconButton
+                    aria-label={t("trips.bucketList.addAction")}
+                    title={t("trips.bucketList.addAction")}
+                    onClick={() => setDialog({ mode: "add" })}
+                    sx={{
+                      width: 44,
+                      height: 44,
+                      padding: 0,
+                      color: theme.palette.primary.main,
+                      "& .bucket-add-circle": {
+                        width: 24,
+                        height: 24,
+                        borderRadius: "50%",
+                        border: "1px solid",
+                        borderColor: tokens.borderStrong,
+                        backgroundColor: tokens.card,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      },
+                    }}
+                  >
+                    <Box className="bucket-add-circle">
+                      <PlusIcon />
+                    </Box>
+                  </IconButton>
+                </>
+              )}
             </Box>
           </Box>
 
@@ -401,33 +411,37 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
                         {bucketItemMetaLine(item, t)}
                       </Typography>
                     </Box>
-                    {/* `gap: 1` (8px, DW-50) keeps the two 44px hit areas from reading as a single
-                        touch target. The `&:focus-visible` outline in `rowActionButtonSx` predates
-                        DW-65's app-wide `MuiIconButton` ring, which these rows now also inherit; see
-                        that constant for why the duplicate was left rather than removed. */}
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
-                      <IconButton
-                        aria-label={t("trips.bucketList.editAction")}
-                        title={t("trips.bucketList.editAction")}
-                        onClick={() => setDialog({ mode: "edit", item })}
-                        className={BUCKET_ROW_ACTION_CLASS}
-                        sx={rowActionButtonSx}
-                      >
-                        <PencilIcon />
-                      </IconButton>
-                      <IconButton
-                        aria-label={t("trips.bucketList.deleteAction")}
-                        title={t("trips.bucketList.deleteAction")}
-                        onClick={() => {
-                          setDeleteError(null);
-                          setDeleteTarget(item);
-                        }}
-                        className={BUCKET_ROW_ACTION_CLASS}
-                        sx={rowActionButtonSx}
-                      >
-                        <TrashIcon />
-                      </IconButton>
-                    </Box>
+                    {!readOnly && (
+                      <>
+                        {/* `gap: 1` (8px, DW-50) keeps the two 44px hit areas from reading as a single
+                            touch target. The `&:focus-visible` outline in `rowActionButtonSx` predates
+                            DW-65's app-wide `MuiIconButton` ring, which these rows now also inherit; see
+                            that constant for why the duplicate was left rather than removed. */}
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+                          <IconButton
+                            aria-label={t("trips.bucketList.editAction")}
+                            title={t("trips.bucketList.editAction")}
+                            onClick={() => setDialog({ mode: "edit", item })}
+                            className={BUCKET_ROW_ACTION_CLASS}
+                            sx={rowActionButtonSx}
+                          >
+                            <PencilIcon />
+                          </IconButton>
+                          <IconButton
+                            aria-label={t("trips.bucketList.deleteAction")}
+                            title={t("trips.bucketList.deleteAction")}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget(item);
+                            }}
+                            className={BUCKET_ROW_ACTION_CLASS}
+                            sx={rowActionButtonSx}
+                          >
+                            <TrashIcon />
+                          </IconButton>
+                        </Box>
+                      </>
+                    )}
                   </ListItem>
                 ))}
               </List>
@@ -436,68 +450,72 @@ export default function TripBucketListPanel({ tripId }: TripBucketListPanelProps
         </Box>
       </Box>
 
-      {/* Story 14.1: add and edit are the activity dialog in parked mode - an idea is an activity
-          without a day, with every tab an activity has (text, cost, pictures, documents, link). */}
-      <TripDayPlanDialog
-        key={`idea-${dialogKey}`}
-        open={dialog !== null}
-        mode={dialog?.mode ?? "add"}
-        tripId={tripId}
-        day={null}
-        placement="parked"
-        item={dialogItem}
-        onDelete={(itemId) => {
-          // The confirmation is this panel's own (below), shown over the editor; the editor closes only
-          // once the idea is actually deleted.
-          const target = items.find((entry) => entry.id === itemId);
-          if (!target) return Promise.resolve(false);
-          setDeleteError(null);
-          settleEditorDelete(false);
-          setDeleteTarget(target);
-          return new Promise<boolean>((resolve) => {
-            deleteResolverRef.current = resolve;
-          });
-        }}
-        onClose={() => setDialog(null)}
-        onSaved={() => {
-          setDialog(null);
-          void loadItems();
-        }}
-        // A picture uploaded or removed in the dialog changes the row's thumbnail even without a save.
-        onDayWrite={() => void loadItems()}
-      />
+      {!readOnly && (
+        <>
+          {/* Story 14.1: add and edit are the activity dialog in parked mode - an idea is an activity
+              without a day, with every tab an activity has (text, cost, pictures, documents, link). */}
+          <TripDayPlanDialog
+            key={`idea-${dialogKey}`}
+            open={dialog !== null}
+            mode={dialog?.mode ?? "add"}
+            tripId={tripId}
+            day={null}
+            placement="parked"
+            item={dialogItem}
+            onDelete={(itemId) => {
+              // The confirmation is this panel's own (below), shown over the editor; the editor closes only
+              // once the idea is actually deleted.
+              const target = items.find((entry) => entry.id === itemId);
+              if (!target) return Promise.resolve(false);
+              setDeleteError(null);
+              settleEditorDelete(false);
+              setDeleteTarget(target);
+              return new Promise<boolean>((resolve) => {
+                deleteResolverRef.current = resolve;
+              });
+            }}
+            onClose={() => setDialog(null)}
+            onSaved={() => {
+              setDialog(null);
+              void loadItems();
+            }}
+            // A picture uploaded or removed in the dialog changes the row's thumbnail even without a save.
+            onDayWrite={() => void loadItems()}
+          />
 
-      {/* The confirmation half. One file, two rules — see Story 6.25's Trap 1. */}
-      <Dialog open={Boolean(deleteTarget)} onClose={keepDeleteTarget} fullWidth maxWidth="xs">
-        <DialogTitleWithClose
-          label={t("common.close")}
-          onClose={keepDeleteTarget}
-          disabled={deleteBusy}
-        >
-          {t("trips.bucketList.deleteTitle")}
-        </DialogTitleWithClose>
-        <DialogContent>
-          {deleteError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {deleteError}
-            </Alert>
-          )}
-          <Typography variant="body2" color="text.secondary">
-            {t("trips.bucketList.deleteBody")}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          {/* Story 6.25 AC3. Both buttons stay and the weight is unchanged; only the safe one's word
-              changes — "Eintrag behalten" beside "Eintrag löschen" is two outcomes about the same
-              object, in the same noun. */}
-          <Button onClick={keepDeleteTarget} disabled={deleteBusy}>
-            {t("trips.bucketList.deleteKeep")}
-          </Button>
-          <Button color="error" variant="contained" onClick={() => void handleDelete()} disabled={deleteBusy}>
-            {deleteBusy ? <CircularProgress size={22} /> : t("trips.bucketList.deleteConfirm")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          {/* The confirmation half. One file, two rules — see Story 6.25's Trap 1. */}
+          <Dialog open={Boolean(deleteTarget)} onClose={keepDeleteTarget} fullWidth maxWidth="xs">
+            <DialogTitleWithClose
+              label={t("common.close")}
+              onClose={keepDeleteTarget}
+              disabled={deleteBusy}
+            >
+              {t("trips.bucketList.deleteTitle")}
+            </DialogTitleWithClose>
+            <DialogContent>
+              {deleteError && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {deleteError}
+                </Alert>
+              )}
+              <Typography variant="body2" color="text.secondary">
+                {t("trips.bucketList.deleteBody")}
+              </Typography>
+            </DialogContent>
+            <DialogActions>
+              {/* Story 6.25 AC3. Both buttons stay and the weight is unchanged; only the safe one's word
+                  changes — "Eintrag behalten" beside "Eintrag löschen" is two outcomes about the same
+                  object, in the same noun. */}
+              <Button onClick={keepDeleteTarget} disabled={deleteBusy}>
+                {t("trips.bucketList.deleteKeep")}
+              </Button>
+              <Button color="error" variant="contained" onClick={() => void handleDelete()} disabled={deleteBusy}>
+                {deleteBusy ? <CircularProgress size={22} /> : t("trips.bucketList.deleteConfirm")}
+              </Button>
+            </DialogActions>
+          </Dialog>
+        </>
+      )}
     </>
   );
 }

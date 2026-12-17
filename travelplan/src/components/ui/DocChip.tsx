@@ -3,6 +3,8 @@
 import { Box, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { useTheme } from "@mui/material/styles";
+import { visuallyHidden } from "@mui/utils";
+import { useOfflineState } from "@/components/features/offline/TripReadProvider";
 import { DocumentIcon } from "@/components/features/trips/TripIcons";
 import AiBadge from "@/components/ui/AiBadge";
 import { formatMessage } from "@/i18n";
@@ -34,6 +36,9 @@ import { documentDisplayName } from "@/lib/trips/documentUploads";
  * dialog field does, and an `onRemove?` prop here would have to be a nested interactive control
  * inside an anchor — which is invalid HTML and unreachable for exactly the assistive technology the
  * 44px target is for.
+ *
+ * Story 17.1: on the offline pages the file is not on the device, so the chip is the same shape as plain
+ * text; a screen reader hears "not available offline" after the name.
  */
 
 export type DocChipProps = {
@@ -64,26 +69,31 @@ export type DocChipProps = {
 export default function DocChip({ documentUrl, fileName, index, total, aiChanged = false, sx }: DocChipProps) {
   const { tokens } = useTheme().palette;
   const { t } = useI18n();
+  const { offline } = useOfflineState();
   const label = documentDisplayName(fileName);
 
   return (
     <Box
-      component="a"
-      href={documentUrl}
-      target="_blank"
-      // Both, and in this order because that is how every other new-tab link in the app spells it:
-      // `noopener` severs the opened tab's `window.opener` handle, `noreferrer` withholds the
-      // referrer and implies `noopener` in modern browsers but not in the older ones still reaching
-      // an authenticated media URL.
-      rel="noreferrer noopener"
-      // The visible text is the bare name (DESIGN.md: the label is the content); this overrides it
-      // with the disambiguated form, so what is read aloud distinguishes two same-named chips while
-      // what is rendered stays the file's own name.
-      aria-label={formatMessage(t("trips.documents.openDocument"), {
-        name: label,
-        index: index + 1,
-        total,
-      })}
+      {...(offline
+        ? { component: "span" }
+        : {
+            component: "a",
+            href: documentUrl,
+            target: "_blank",
+            // Both, and in this order because that is how every other new-tab link in the app spells it:
+            // `noopener` severs the opened tab's `window.opener` handle, `noreferrer` withholds the
+            // referrer and implies `noopener` in modern browsers but not in the older ones still reaching
+            // an authenticated media URL.
+            rel: "noreferrer noopener",
+            // The visible text is the bare name (DESIGN.md: the label is the content); this overrides it
+            // with the disambiguated form, so what is read aloud distinguishes two same-named chips while
+            // what is rendered stays the file's own name.
+            "aria-label": formatMessage(t("trips.documents.openDocument"), {
+              name: label,
+              index: index + 1,
+              total,
+            }),
+          })}
       sx={[
         {
           display: "inline-flex",
@@ -127,6 +137,11 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
       >
         {label}
       </Typography>
+      {offline ? (
+        <Box component="span" sx={visuallyHidden}>
+          {`- ${t("offline.fileUnavailable")}`}
+        </Box>
+      ) : null}
       {aiChanged ? <AiBadge sx={{ padding: "1px 6px" }} /> : null}
     </Box>
   );

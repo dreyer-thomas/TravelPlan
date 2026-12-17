@@ -49,6 +49,9 @@ const nextConfig: NextConfig = {
      * since before Story 8.2 renamed the file - the config option was ahead of the file convention.
      */
     proxyClientMaxBodySize: "20mb",
+    // `useOffline` must stay off (Story 17.1). With it, Next keeps a failed navigation waiting until the
+    // connection is back, instead of falling back to a browser navigation. The service worker would then never
+    // be asked for the offline page, and a tap on a link would do nothing. Pinned by `offlineGuards.test.ts`.
   },
   /**
    * Story 15.1 (review): the connector's consent page must not be framed, or another site could lay it
