@@ -1,5 +1,6 @@
 # generated: 2026-03-01 13:08:00 CET
-# last_updated: 2026-12-17 (17-2-tickets-and-photos-offline-too code review via bmad-code-review, review -> done. 1 decision (a second tab says that the download runs in another tab), 15 patches applied, 2 deferred (DW-460, DW-461), 9 dismissed; 284 files / 4916 tests green; AC 13, the check on Tommy's devices, follows the deploy)
+# last_updated: 2026-12-19 (correct-course 'Offline Follow-ups' approved by Tommy: 17-3, 17-4, 17-5 added to epic-17 as backlog; FR63 added, FR38 and FR62 amended; 17.5 waits for Winston's decision on the PDF viewer)
+# previously: 2026-12-17 (17-2-tickets-and-photos-offline-too code review via bmad-code-review, review -> done. 1 decision (a second tab says that the download runs in another tab), 15 patches applied, 2 deferred (DW-460, DW-461), 9 dismissed; 284 files / 4916 tests green; AC 13, the check on Tommy's devices, follows the deploy)
 # previously: 2026-12-17 (17-2-tickets-and-photos-offline-too implemented via bmad-dev-story, in-progress -> review. 4893 tests green, production build checked in Chromium with the server up, down and slow; AC 13, the check on Tommy's devices, follows the deploy)
 # previously: 2026-12-17 (17-2-tickets-and-photos-offline-too ready-for-dev -> in-progress via bmad-dev-story; 17.1 committed first as e358a5a, so the diffs stay separate)
 # previously: 2026-12-17 (17-2-tickets-and-photos-offline-too backlog -> ready-for-dev via bmad-create-story. One addition to the architecture note flagged: ?offline=1 also for files; 3 questions with defaults; 17.1 should be committed first)
@@ -453,4 +454,7 @@ development_status:
   epic-17: in-progress
   17-1-read-the-trip-offline: done
   17-2-tickets-and-photos-offline-too: done
+  17-3-back-to-live-data-by-itself: backlog
+  17-4-start-on-todays-day: backlog
+  17-5-documents-open-in-the-app: backlog
   epic-17-retrospective: optional

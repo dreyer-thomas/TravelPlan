@@ -49,7 +49,7 @@ FR29: Users can reset their password via email.
 FR30: Users can add, view, edit, and delete trip-level bucket list entries. An entry is an activity without a day and carries everything an activity carries. (Amended 2026-10-17)
 FR31: Users can schedule a bucket list entry onto a day; it moves there with all its data. (Amended 2026-10-17)
 FR35: Trip owners can view a list of all registered users in the system, to help decide who to invite as a collaborator and avoid duplicate-account confusion.
-FR38: Users can attach documents (PDF or image files) to an accommodation entry and to a day plan item.
+FR38: Users can attach documents (PDF or image files) to an accommodation entry and to a day plan item. On phone and tablet, a document opens inside the app, with all its pages and a way back (amended 2026-12-19, Story 17.5).
 FR39: Users can see attached documents on the entry in the day timeline, open them, and delete them from the entry's dialog.
 FR40: Users can produce an offline document packet as a single PDF containing a day's attached documents.
 FR41: Users can enter a cost in a foreign currency and have the app convert it to EUR using a published daily exchange rate. EUR remains the stored value and the basis of every total, budget figure and export; the entered amount, its currency and the rate used are kept alongside it so the converted figure can be explained and corrected.
@@ -71,7 +71,8 @@ FR58: Users can keep one shared packing list per trip, with items carrying a nam
 FR59: Planners can link packing items to a day or create one from a day (it joins the trip list, unpacked); the day shows them as information only, and removing one from a day only unlinks it.
 FR60: Planners can copy packing items from any other trip they can see; copies arrive unpacked, needed, without day links but with their tags, and existing names are skipped.
 FR61: Users who can open a trip can download all its documents as one ZIP of original files: one folder per day (stay and activities in timeline order) plus one folder for the bucket list.
-FR62: Users who can open a trip can save it on their device and read it in the app without a connection (plan, costs, packing list, bucket list for planners; documents and photos if chosen); the copy refreshes itself online, shows its age, is read-only and is deleted on sign-out.
+FR62: Users who can open a trip can save it on their device and read it in the app without a connection (plan, costs, packing list, bucket list for planners; documents and photos if chosen); the copy refreshes itself online, shows its age, is read-only and is deleted on sign-out; when the connection returns, the app switches back to live data by itself (amended 2026-12-19, Story 17.3).
+FR63: When TravelPlan is opened as a home-screen app while exactly one of the user's trips is running, it opens on today's day of that trip, online and, for a saved trip, offline (added 2026-12-19, Story 17.4).
 
 ### NonFunctional Requirements
 
@@ -164,7 +165,8 @@ FR58: Epic 16 - The Packing List (Story 16.1, added 2026-11-08; + Stories 16.6, 
 FR59: Epic 16 (Story 16.2)
 FR60: Epic 16 (Story 16.5; amended by 16.7, 16.8)
 FR61: Epic 9 - Travel Documents (Story 9.4, added 2026-12-02)
-FR62: Epic 17 - The Trip Without a Signal (Stories 17.1, 17.2, added 2026-12-17)
+FR62: Epic 17 - The Trip Without a Signal (Stories 17.1, 17.2, added 2026-12-17; 17.3, 17.5 amended 2026-12-19)
+FR63: Epic 17 - The Trip Without a Signal (Story 17.4, added 2026-12-19)
 
 ## Epic List
 
@@ -234,7 +236,7 @@ The travellers keep one shared packing list on the trip, tick it off while packi
 
 ### Epic 17: The Trip Without a Signal
 Travellers save a trip on their phone or tablet once, and from then on open TravelPlan as usual and read the plan, and the tickets if they want them, even with no connection.
-**FRs covered:** FR62
+**FRs covered:** FR62, FR63 (+ FR38 amendment)
 
 ## Epic 1: Secure Access & Personal Workspace
 
@@ -5610,6 +5612,8 @@ So that I know where to be, when, and where we sleep, wherever I am.
 
 **Out of scope:** editing offline or syncing changes later; documents and photos (17.2); map backgrounds; saving all trips automatically; push notifications; a native app.
 
+**Note (2026-12-19):** The AC "offers to switch to live data and does not reload by itself" is replaced by Story 17.3.
+
 ### Story 17.2: Tickets and Photos Offline Too
 
 As a traveller at a check-in desk without a signal,
@@ -5660,3 +5664,139 @@ So that I can open the ticket from the activity it belongs to.
 **Then** a multi-page ticket opens in airplane mode from its activity on the iPhone, and once on the tablet
 
 **Out of scope:** choosing single days or files; smaller versions of photos; opening or printing the day packet and ZIP from within the offline copy.
+
+**Note (2026-12-19):** On iPhone and iPad, the way a document opens is replaced by Story 17.5.
+
+### Story 17.3: Back to Live Data by Itself
+
+As a traveller whose signal has come back,
+I want the app to show the live trip again without me doing anything,
+So that I do not keep reading an old copy because I missed the notice.
+
+**FRs covered:** FR62 (switching back)
+
+**Depends on:** 17.1. **Origin:** Tommy with John (PM), 2026-12-19. See `sprint-change-proposal-2026-12-19-offline-follow-ups.md`.
+
+**Context:** The offline shell checks the server every 60 s through `useConnectionReturned` (an answer counts only with the build header), and also on `visibilitychange` and `online`. When the check succeeds, `OfflineNotice` shows "Die Verbindung ist wieder da." and *Aktuelle Daten laden*, which navigates with `?live=1`. Tommy, on the iPhone home-screen app: "it takes a lot of tries before the online version is used again."
+
+**Acceptance Criteria:**
+
+**Given** I am reading the offline copy and the page is visible
+**Then** the app checks every **15 seconds** whether the server answers, and at once when the app comes back to the foreground or the browser reports `online`
+**And** it does not check while the page is hidden
+
+**Given** the server answered **two checks in a row** **[default]**
+**Then** the app opens the live version of the **same page** (same trip, same day, cost overview or packing list), as *Aktuelle Daten laden* does today, without a tap
+
+**Given** a dialog or a full-screen view (photo, document) is open, or the confirmation to delete the offline data
+**Then** the app waits, and switches when it is closed
+
+**Given** an automatic switch that ends back in the copy (the live page did not load within the 5 s limit)
+**Then** the app does not try again by itself for **2 minutes** **[default]**, so it does not jump back and forth on a weak connection
+**And** the notice says that the connection is back and offers *Aktuelle Daten laden* in the meantime, as today
+
+**Given** the button *Erneut versuchen* / *Aktuelle Daten laden*
+**Then** it stays and works as before
+
+**Given** the test suite
+**Then** it covers the 15 s interval, no checks while hidden, the switch after two good checks and not after one, a failed check in between resetting the count, waiting while a dialog or viewer is open, the 2-minute pause after a failed switch, and that the switch keeps the page
+
+**Given** the production server
+**When** the story is deployed (Tommy, manual)
+**Then** on the iPhone home-screen app, after switching airplane mode off, the live trip appears by itself within about 30 seconds, on the same day
+**And** on a weak connection it does not flip back and forth in a way that disturbs reading; if it does, the timings are adjusted
+
+**Out of scope:** keeping the scroll position across the switch **[default]**; changing how the app notices that it is offline.
+
+
+### Story 17.4: Start on Today's Day
+
+As a traveller opening TravelPlan during a trip,
+I want to land on today's day of that trip,
+So that I do not have to tap through the trips list and the overview first.
+
+**FRs covered:** FR63
+
+**Depends on:** 17.1 for the offline part. **Origin:** Tommy with John (PM), 2026-12-19.
+
+**Context:** The manifest's `start_url` is `/trips`. The trips list already knows which trips are running (`deriveTripStatus`). iOS keeps the `start_url` the icon was added with, so the existing icon on Tommy's iPhone must work without being added again.
+
+**Acceptance Criteria:**
+
+**Given** I open TravelPlan from the home screen (the app was closed, or opened again from its icon)
+**And** exactly one trip I can open runs today (its first day ≤ today ≤ its last day, by the date on the device)
+**Then** the app opens the day view of today in that trip
+**And** the back link of the day view leads to the trip overview as usual
+
+**Given** two or more trips run today, or none
+**Then** the app shows the trips list, as today
+
+**Given** I go to the trips list myself, by link, back button or address
+**Then** I stay on the trips list; the jump happens only at app start
+
+**Given** TravelPlan in a browser tab (Safari, Mac, not from the home screen)
+**Then** nothing changes **[default]**
+
+**Given** no connection and the running trip saved offline
+**Then** the offline copy opens on today's day the same way
+**And** if the running trip is not saved, the offline trips list is shown
+
+**Given** owner, contributor and viewer
+**Then** the jump works the same for all three roles
+
+**Given** the test suite
+**Then** it covers one running trip, two, none, a trip starting or ending today, a date just after midnight on the device, starting the app versus going to the list later, browser tab versus home-screen app, and online versus offline with the trip saved and not saved
+
+**Given** the production server
+**When** the story is deployed (Tommy, manual)
+**Then** on the iPhone, with the existing home-screen icon, opening the app during a running trip lands on today's day, online and in airplane mode
+
+**Out of scope:** a setting to switch the jump off **[default]**; choosing between several running trips; scrolling to the current activity within the day.
+
+
+### Story 17.5: Documents Open in the App
+
+As a traveller on my phone,
+I want a ticket or booking to open inside TravelPlan, with a way back,
+So that I do not have to save it to Files, or close and reopen the app to get back.
+
+**FRs covered:** FR38 (amended), FR62 (documents)
+
+**Depends on:** 17.2; Winston's decision on how PDFs are shown (see Context). **Origin:** Tommy with John (PM), 2026-12-19.
+
+**Context:** Online, `DocChip` is an `<a target="_blank">`; in the iPhone home-screen app the new tab has no way back. Offline on iPhone and iPad, a PDF goes to the share sheet, and an image document opens full screen (`FullscreenPhotoViewer`). Safari on iOS shows only the first page of a PDF in an `<iframe>` or `<embed>`, so a renderer is probably needed. That would be the first new dependency of Epic 17, and its files must be part of the offline shell. Documents can be up to 10 MB.
+
+**Task 0, before anything else: the iPhone test.** The chosen way of showing a PDF, on a throwaway page in the home-screen app of a real iPhone, online and in airplane mode: (a) a PDF of about 5–10 MB with several pages shows all pages and can be zoomed, (b) closing returns to the same place, (c) the share button still opens the share sheet. Answers go into the story file. If (a) fails, stop and go back to Tommy.
+
+**Acceptance Criteria:**
+
+**Given** a PDF document on a stay, an activity or a bucket-list entry, on iPhone or iPad (home-screen app and Safari) **[default: these devices only]**
+**When** I tap it, online or offline
+**Then** it opens full screen inside the app, with its name, all pages scrollable, and pinch to zoom
+**And** *Schließen* / *Close* brings me back to the same place, with the same scroll position
+**And** a button *Teilen* / *Share* opens the share sheet, so I can still save it to Files or send it
+
+**Given** an image document on iPhone or iPad
+**Then** it opens full screen inside the app online too, as it already does offline
+
+**Given** a document that cannot be shown (damaged file, too large for the device)
+**Then** a message says so and offers the share sheet, as today
+
+**Given** a document that is not stored offline, without a connection
+**Then** it still shows its name and *Nicht offline gespeichert* / *Not saved offline*
+
+**Given** other devices (Mac, Windows, Android)
+**Then** documents open in a new tab as today **[default]**
+
+**Given** the offline copy
+**Then** everything the viewer needs is stored with the offline shell, so it works in airplane mode after the app was fully closed
+
+**Given** the test suite
+**Then** it covers opening online and offline, a PDF with several pages, an image, closing back to the same place, the share button, a file that cannot be shown, a file not stored, and that other devices keep the new tab
+
+**Given** the production server
+**When** the story is deployed (Tommy, manual)
+**Then** on the iPhone home-screen app a multi-page ticket opens from its activity, online and in airplane mode, and *Schließen* returns to the same day
+**And** the same is checked once on the tablet
+
+**Out of scope:** annotating or filling in PDFs; opening the day packet or the ZIP in the viewer; the viewer on desktop.

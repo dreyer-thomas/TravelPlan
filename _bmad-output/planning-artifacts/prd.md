@@ -71,6 +71,8 @@ editHistory:
     changes: 'Added FR61 (download all documents of a trip as one ZIP, one folder per day plus one for the bucket list, original files). See Sprint Change Proposal 2026-12-02 (Trip Documents ZIP).'
   - date: '2026-12-17'
     changes: 'Added FR62 (save a trip on the device and read it in the app without a connection, including documents and photos). Amended NFR2 (an offline copy is readable on the device without a session). See Sprint Change Proposal 2026-12-17 (The Trip Without a Signal).'
+  - date: '2026-12-19'
+    changes: 'Added FR63 (the home-screen app opens on today''s day of the one running trip). Amended FR62 (switches back to live data by itself) and FR38 (documents open inside the app on phone and tablet). See Sprint Change Proposal 2026-12-19 (Offline Follow-ups).'
 ---
 
 # Product Requirements Document - TravelPlan
@@ -316,7 +318,7 @@ TravelPlan is a web SPA targeting Chrome/Safari on desktop and mobile/tablet.
 
 ### Travel Documents
 
-- FR38: Users can attach documents (PDF or image files) to an accommodation entry and to a day plan item.
+- FR38: Users can attach documents (PDF or image files) to an accommodation entry and to a day plan item. On phone and tablet, a document opens inside the app, with all its pages and a way back to the same place. **(Amended 2026-12-19, Story 17.5)**
 - FR39: Users can see attached documents on the entry in the day timeline, open them, and delete them from the entry's dialog.
 - FR40: Users can produce an offline document packet as a single PDF containing a day's attached documents.
 - FR51: Users can send a day's plan, including the day's take-along packing items, with a link to the day and the day's document packet attached, to the email address of their own account, so the day is available offline in their mail app. **(Added 2026-10-21; amended 2026-11-08 — take-along items, Story 16.3)**
@@ -324,7 +326,8 @@ TravelPlan is a web SPA targeting Chrome/Safari on desktop and mobile/tablet.
 
 ### Offline Reading
 
-- FR62: Users who can open a trip can save it on their device and then read it in the app without a connection: trip overview, days, stays, activities, travel legs, notes, costs, packing list and, for those who can plan the trip, the bucket list, and, if chosen, its documents and photos. The copy refreshes itself when the app is opened with a connection, shows how old it is, cannot be edited, and is deleted on sign-out. Map backgrounds, AI suggestions and route calculation need a connection. **(Added 2026-12-17)**
+- FR62: Users who can open a trip can save it on their device and then read it in the app without a connection: trip overview, days, stays, activities, travel legs, notes, costs, packing list and, for those who can plan the trip, the bucket list, and, if chosen, its documents and photos. The copy refreshes itself when the app is opened with a connection, shows how old it is, cannot be edited, and is deleted on sign-out. When the connection returns while the copy is shown, the app switches back to live data by itself **(amended 2026-12-19, Story 17.3)**. Map backgrounds, AI suggestions and route calculation need a connection. **(Added 2026-12-17)**
+- FR63: When TravelPlan is opened as a home-screen app while exactly one of the user's trips is running, it opens on today's day of that trip, online and, for a saved trip, offline. "Today" is the date on the device. **(Added 2026-12-19, Story 17.4)**
 
 ### AI Day Suggestions
 
