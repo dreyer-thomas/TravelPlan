@@ -481,6 +481,14 @@ describe("the keeper", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("takes ?auto=1 out of the address, the marker of the offline pages' automatic switch", async () => {
+    window.history.replaceState(null, "", "/trips/trip-1/days/day-1?auto=1&x=1");
+    renderWithProviders(<OfflineCopyKeeper accountId="user-1" />);
+    await waitFor(() => expect(window.location.search).toBe("?x=1"));
+    expect(window.location.pathname).toBe("/trips/trip-1/days/day-1");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("continues missing files after a refresh, without waiting for them before the next one", async () => {
     await save({ generatedAt: OLD }, "en", { choice: { documents: true, photos: false } });
     answers["/api/trips/trip-1/offline"] = () => envelope(offlineBundle({ generatedAt: OLD }));

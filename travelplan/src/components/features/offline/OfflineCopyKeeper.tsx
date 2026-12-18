@@ -6,7 +6,7 @@ import { Alert, Button, Container } from "@mui/material";
 import { useTripCopies } from "@/components/features/offline/useTripCopies";
 import { useI18n } from "@/i18n/provider";
 import { removeAddressParameter } from "@/lib/offline/addressParameter";
-import { OFFLINE_LIVE_PARAMETER, OFFLINE_READING_ENABLED } from "@/lib/offline/config";
+import { OFFLINE_AUTO_PARAMETER, OFFLINE_LIVE_PARAMETER, OFFLINE_READING_ENABLED } from "@/lib/offline/config";
 import { isConnectionPoor, resetConnectionMonitor, subscribeToConnection } from "@/lib/offline/connectionMonitor";
 import { claimCopiesForAccount, reconcileWorker, refreshCopies, removeAllCopies } from "@/lib/offline/copySync";
 import { startFileRuns } from "@/lib/offline/fileSync";
@@ -74,8 +74,12 @@ export default function OfflineCopyKeeper({ accountId }: { accountId: string }) 
     resetConnectionMonitor();
   }, [pathname]);
 
-  // "Load current data" on the offline pages asked the worker to wait for the network this once.
-  useEffect(() => removeAddressParameter(OFFLINE_LIVE_PARAMETER), [pathname]);
+  // "Load current data" on the offline pages asked the worker to wait for the network this once; `auto` marks
+  // the offline pages' automatic switch (Story 17.3) and means nothing here.
+  useEffect(() => {
+    removeAddressParameter(OFFLINE_LIVE_PARAMETER);
+    removeAddressParameter(OFFLINE_AUTO_PARAMETER);
+  }, [pathname]);
 
   if (!OFFLINE_READING_ENABLED || !poor) return null;
 

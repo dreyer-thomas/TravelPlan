@@ -1,7 +1,6 @@
 "use client";
 
 import { Box, Button, Container, Typography } from "@mui/material";
-import { useConnectionReturned } from "@/components/features/offline/useConnectionReturned";
 import { formatMessage } from "@/i18n";
 import { useI18n } from "@/i18n/provider";
 import { formatCopyDate } from "@/lib/offline/formatCopyDate";
@@ -9,6 +8,8 @@ import { formatCopyDate } from "@/lib/offline/formatCopyDate";
 type OfflineNoticeProps = {
   /** When the shown copy was made (ISO); `null` when there is no readable copy to speak of. */
   asOf: string | null;
+  /** The last check found the server: see `useConnectionReturned`. */
+  returned: boolean;
   /** Asks the network again for the page in the address; the copy returns after 5 seconds. */
   onRetry: () => void;
   /** Offered once the connection is back. Waits for the live page without a limit. */
@@ -17,11 +18,11 @@ type OfflineNoticeProps = {
 
 /**
  * Story 17.1 (AC 6, 8, 9). The persistent notice at the top of every offline page. Neutral, because reading
- * offline is a normal state. When the connection is back it offers the live data; it never reloads by itself.
+ * offline is a normal state. When the connection is back it offers the live data. The notice itself never
+ * reloads; the shell switches by itself once the connection holds (Story 17.3, `useAutomaticLiveSwitch`).
  */
-export default function OfflineNotice({ asOf, onRetry, onLoadLive }: OfflineNoticeProps) {
+export default function OfflineNotice({ asOf, returned, onRetry, onLoadLive }: OfflineNoticeProps) {
   const { language, t } = useI18n();
-  const returned = useConnectionReturned();
 
   return (
     <Box

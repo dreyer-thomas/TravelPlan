@@ -4,7 +4,7 @@ baseline_commit: 0c82d7a69398b755f26d0a0d7c8d23680d070bc9
 
 # Story 17.3: Back to Live Data by Itself
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -50,30 +50,39 @@ Each of these points breaks the feature if missed:
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1: settings** (AC 1, 2, 4)
-  - [ ] `src/lib/offline/config.ts`: `OFFLINE_PROBE_INTERVAL_MS` → `15 * 1000`. Add `OFFLINE_SWITCH_MIN_GAP_MS = 10 * 1000`, `OFFLINE_SWITCH_PAUSE_MS = 2 * 60 * 1000`, `OFFLINE_AUTO_PARAMETER = "auto"`, each with a one-line comment in the file's style.
-- [ ] **Task 2: count good checks** (AC 1, 2)
-  - [ ] `useConnectionReturned.ts`: keep the probe as it is. Also track the time of the first good check of the current run; reset it on a failed check and when the page becomes hidden. Return `{ returned, confirmed }`: `returned` as today (last check good), `confirmed` once a good check comes ≥ `OFFLINE_SWITCH_MIN_GAP_MS` after the first good one of the run. Keep the `running` guard (no overlapping checks).
-  - [ ] Update its doc comment: Story 17.3, why two checks, why the gap.
-- [ ] **Task 3: the hold** (AC 3)
-  - [ ] New `src/lib/offline/switchHold.ts`: a module-level counter with `holdAutomaticSwitch(): () => void` (returns its release, idempotent) and `isAutomaticSwitchHeld(): boolean`, which is true while the counter is above zero **or** an open MUI modal is in the DOM: `document.querySelector(".MuiModal-root:not(.MuiModal-hidden)")`. That one selector covers `Dialog` (the delete confirmation, `FullscreenPhotoViewer`), `Menu` and `Popover`. Check this against MUI's class names in the installed version before relying on it, and pin it with a test that opens a real `Dialog`.
-  - [ ] `useShareDocument.ts`: in `share()`, take the hold right before `navigator.share(...)` and release it in the `finally`. Nothing else changes there.
-- [ ] **Task 4: switch** (AC 2, 3, 4, 6)
-  - [ ] New hook `src/components/features/offline/useAutomaticLiveSwitch.ts`, used by `OfflineShell`: given `confirmed`, and not paused, and the page visible: if held, check `isAutomaticSwitchHeld()` again every 1 s (a timer, no server request) and switch once free; if not held, switch.
-  - [ ] Switch = `assignLocation(livePath() + query)` where the query is the current one plus `auto=1`, **without** `live=1` (point 3 above). Switch only once per page (a ref), since `assignLocation` does not unload in tests and may take a moment in the browser.
-  - [ ] Pause: on mount, if the address has `auto=1`, this page is the result of a failed switch → paused until mount + `OFFLINE_SWITCH_PAUSE_MS`. Then remove the parameter (Task 5). During the pause the notice and the button work as today.
-  - [ ] Move `livePath`/the query building so that `loadLiveData` and the automatic switch share it; `loadLiveData` stays `?live=1` and stays exactly as it behaves today.
-- [ ] **Task 5: addresses** (AC 6)
-  - [ ] `OfflineShell.tsx`: in the effect that removes `offline` and `live`, read `auto` first (for the pause), then remove it too.
-  - [ ] `OfflineCopyKeeper.tsx`: remove `OFFLINE_AUTO_PARAMETER` next to `OFFLINE_LIVE_PARAMETER`.
-- [ ] **Task 6: tests** (AC 7)
-  - [ ] `test/offlineShell.test.tsx`: the test "looks every minute, …" changes on purpose (15 s). Add the cases of AC 7 with fake timers, in the style of the existing "returning connection" tests (`probeAnswer`, `assignLocation` mocked).
-  - [ ] A unit test for `switchHold.ts` (counter, idempotent release, real MUI `Dialog` open/closed).
-  - [ ] Extend the `useShareDocument` tests: the hold is taken during `navigator.share` and released after success, `AbortError`, `NotAllowedError` and other errors.
-  - [ ] Live side (`offlineOnlineSide.test.tsx` or the keeper's tests): `?auto=1` is removed.
-  - [ ] All other suites stay green **without edits**, above all `offlineWorker.test.ts`.
-- [ ] **Task 7: docs**
-  - [ ] Update the EXPERIENCE.md row "Reading offline" only if wording differs from what was written on 2026-12-19 (it already describes this behaviour). No new strings are needed.
+- [x] **Task 1: settings** (AC 1, 2, 4)
+  - [x] `src/lib/offline/config.ts`: `OFFLINE_PROBE_INTERVAL_MS` → `15 * 1000`. Add `OFFLINE_SWITCH_MIN_GAP_MS = 10 * 1000`, `OFFLINE_SWITCH_PAUSE_MS = 2 * 60 * 1000`, `OFFLINE_AUTO_PARAMETER = "auto"`, each with a one-line comment in the file's style.
+- [x] **Task 2: count good checks** (AC 1, 2)
+  - [x] `useConnectionReturned.ts`: keep the probe as it is. Also track the time of the first good check of the current run; reset it on a failed check and when the page becomes hidden. Return `{ returned, confirmed }`: `returned` as today (last check good), `confirmed` once a good check comes ≥ `OFFLINE_SWITCH_MIN_GAP_MS` after the first good one of the run. Keep the `running` guard (no overlapping checks).
+  - [x] Update its doc comment: Story 17.3, why two checks, why the gap.
+- [x] **Task 3: the hold** (AC 3)
+  - [x] New `src/lib/offline/switchHold.ts`: a module-level counter with `holdAutomaticSwitch(): () => void` (returns its release, idempotent) and `isAutomaticSwitchHeld(): boolean`, which is true while the counter is above zero **or** an open MUI modal is in the DOM: `document.querySelector(".MuiModal-root:not(.MuiModal-hidden)")`. That one selector covers `Dialog` (the delete confirmation, `FullscreenPhotoViewer`), `Menu` and `Popover`. Check this against MUI's class names in the installed version before relying on it, and pin it with a test that opens a real `Dialog`.
+  - [x] `useShareDocument.ts`: in `share()`, take the hold right before `navigator.share(...)` and release it in the `finally`. Nothing else changes there.
+- [x] **Task 4: switch** (AC 2, 3, 4, 6)
+  - [x] New hook `src/components/features/offline/useAutomaticLiveSwitch.ts`, used by `OfflineShell`: given `confirmed`, and not paused, and the page visible: if held, check `isAutomaticSwitchHeld()` again every 1 s (a timer, no server request) and switch once free; if not held, switch.
+  - [x] Switch = `assignLocation(livePath() + query)` where the query is the current one plus `auto=1`, **without** `live=1` (point 3 above). Switch only once per page (a ref), since `assignLocation` does not unload in tests and may take a moment in the browser.
+  - [x] Pause: on mount, if the address has `auto=1`, this page is the result of a failed switch → paused until mount + `OFFLINE_SWITCH_PAUSE_MS`. Then remove the parameter (Task 5). During the pause the notice and the button work as today.
+  - [x] Move `livePath`/the query building so that `loadLiveData` and the automatic switch share it; `loadLiveData` stays `?live=1` and stays exactly as it behaves today.
+- [x] **Task 5: addresses** (AC 6)
+  - [x] `OfflineShell.tsx`: in the effect that removes `offline` and `live`, read `auto` first (for the pause), then remove it too.
+  - [x] `OfflineCopyKeeper.tsx`: remove `OFFLINE_AUTO_PARAMETER` next to `OFFLINE_LIVE_PARAMETER`.
+- [x] **Task 6: tests** (AC 7)
+  - [x] `test/offlineShell.test.tsx`: the test "looks every minute, …" changes on purpose (15 s). Add the cases of AC 7 with fake timers, in the style of the existing "returning connection" tests (`probeAnswer`, `assignLocation` mocked).
+  - [x] A unit test for `switchHold.ts` (counter, idempotent release, real MUI `Dialog` open/closed).
+  - [x] Extend the `useShareDocument` tests: the hold is taken during `navigator.share` and released after success, `AbortError`, `NotAllowedError` and other errors.
+  - [x] Live side (`offlineOnlineSide.test.tsx` or the keeper's tests): `?auto=1` is removed.
+  - [x] All other suites stay green **without edits**, above all `offlineWorker.test.ts`.
+- [x] **Task 7: docs**
+  - [x] Update the EXPERIENCE.md row "Reading offline" only if wording differs from what was written on 2026-12-19 (it already describes this behaviour). No new strings are needed.
+
+### Review Findings
+
+- [x] [Review][Decision] Expired session: the automatic switch takes the reader to the sign-in page — The probe asks the public `/sw.js`, so it says "good" even when the session has expired. The session is a 7-day JWT with no renewal (`jwt.ts`, `session.ts`), so on a longer trip this will happen. The worker passes the sign-in redirect through (`answerNavigation`), and the reader is taken from a readable copy to the login form without having tapped anything. Before 17.3 this needed a tap. Options: accept it (signing in is needed for live data anyway), or require a valid session for `confirmed` (probe a session-guarded endpoint) and otherwise only offer the button. **Tommy, 2026-12-19: accepted as is (signing in is needed for live data anyway); no change.**
+- [x] [Review][Patch] The offline page at `/` switches to the home landing page, and `?auto=1` stays in its address — the offline `/` shows the trips list (`parseOfflineRoute`), but `livePath` keeps `/`. The live home page has no `AppHeader`/`OfflineCopyKeeper`, so nothing removes `auto` (AC 2 "same page", AC 6). A later offline reload of `/?auto=1` would then pause wrongly. Fix: `livePath` maps `/` to `/trips` too, and add a test. [travelplan/src/lib/offline/liveAddress.ts:6]
+- [x] [Review][Patch] Every check re-renders the whole offline shell — `setState({ returned, confirmed })` builds a new object every 15 s, even when nothing changed, and the hook now sits in `OfflineShell`. Fix: keep `previous` when both fields are equal. [travelplan/src/components/features/offline/useConnectionReturned.ts:63]
+- [x] [Review][Patch] No test that checking goes on during the 2-minute pause (AC 4 "It keeps checking") — the pause test only checks the notice text. Fix: assert that the probe calls keep increasing during the pause. [travelplan/test/offlineShell.test.tsx]
+- [x] [Review][Defer] The automatic switch lands on an error page when the server answers 500 (worker treats only 502-504 as unusable) [travelplan/src/lib/offline/worker/offlineWorker.js] — deferred, pre-existing (DW-462)
+- [x] [Review][Defer] A share sheet that never settles blocks the automatic switch for good (busyRef already stuck before) [travelplan/src/components/features/offline/useShareDocument.ts:69] — deferred, pre-existing (DW-463)
 
 ## Dev Notes
 
@@ -142,12 +151,45 @@ None of these blocks the start. The default applies unless you say otherwise.
 
 ### Agent Model Used
 
+Claude Opus 5.5 (claude-opus-5-5), via bmad-dev-story.
+
 ### Debug Log References
+
+- React's `act` renders only at the end of one `advanceTimersByTimeAsync`: a single 60 s jump hides a `confirmed` false -> true flip in between. The "switches only once" test therefore advances one interval at a time; with one long jump, removing the once-guard left it green.
+- MUI's closing animation keeps `.MuiModal-root` in the DOM for a moment after the dialog's role is gone (longer for `Menu`'s `Grow`), so the tests allow the animation plus one recheck second.
+- `.MuiModal-root` and `.MuiModal-hidden` checked against `@mui/material` 7.3.11 (`Modal/modalClasses.js`, `Modal.js`: `hidden` only when closed and exited, i.e. `keepMounted`). Real `Dialog` (mounted and kept mounted), `Menu` and `FullscreenPhotoViewer` pinned in `offlineSwitchHold.test.tsx`.
 
 ### Completion Notes List
 
+- **Probe** (`useConnectionReturned`): interval 15 s; returns `{ returned, confirmed }`. `confirmed` once a good check comes >= 10 s after the first good one of the run; a failed check, the page going hidden, and a check whose answer arrives while hidden all start the run again. Same request, `running` guard and 5 s abort as before. Called once, in `OfflineShell`; `OfflineNotice` gets `returned` as a prop.
+- **Switch** (`useAutomaticLiveSwitch`): when `confirmed` and visible: waits out the pause, then checks the hold every 1 s (timer only, no request), then `assignLocation(<live path>?<query>&auto=1)`, with `live` and `offline` taken out of the query so the worker keeps its 5 s limit. Once per page (ref). If `confirmed` drops while it waits, the effect is cleaned up and nothing switches.
+- **Pause**: the hook reads `auto` from the address in its own mount effect (before the shell's cleanup effect, which runs only once the copies are read) and pauses until mount + 2 min; the shell then removes `auto` with `offline` and `live`. Slight deviation from Task 4/5's wording ("read `auto` in the shell's effect"): reading it in the hook on mount keeps it independent of when the copies are ready; same result.
+- **Hold** (`switchHold.ts`): counter plus `.MuiModal-root:not(.MuiModal-hidden)`. `useShareDocument` takes it right before `navigator.share` and releases it in `finally` (success, `AbortError`, `NotAllowedError`, other errors; no hold when there is no file).
+- **Addresses**: `livePath`/`liveAddress` moved to `src/lib/offline/liveAddress.ts`; `loadLiveData` is `liveAddress("live")`, unchanged in behaviour (existing tests untouched and green). The keeper removes `auto` next to `live`.
+- **Tests**: 17 new cases in `offlineShell.test.tsx` ("switching back by itself"), the interval test renamed to 15 s and pinned to 15 000; new `offlineSwitchHold.test.tsx` (12 cases: counter, real Dialog/Menu/photo viewer, share sheet outcomes); one case in `offlineOnlineSide.test.tsx` for `?auto=1`. The share-sheet hold is tested at hook level in the new file rather than in `offlineShellFiles.test.tsx`, whose `afterEach` forbids any `fetch` and so cannot run the probe. `offlineWorker.test.ts` and all other suites unchanged.
+- **Mutation checks**: gap -> 0, no reset on hidden, no `:not(.MuiModal-hidden)`, no release in `share()`, no pause, no once-guard, no hold check: each fails at least one test.
+- **Gates**: 286 files / 4949 tests green (17.2 ended at 4916), `tsc --noEmit` clean, eslint clean on the touched files.
+- **Task 7**: EXPERIENCE.md "Reading offline" already says it (2026-12-19); not changed. No new strings.
+- **AC 8** (iPhone, after deploy) is Tommy's manual check and is open.
+
 ### File List
+
+- `travelplan/src/lib/offline/config.ts` (modified)
+- `travelplan/src/lib/offline/liveAddress.ts` (new)
+- `travelplan/src/lib/offline/switchHold.ts` (new)
+- `travelplan/src/components/features/offline/useConnectionReturned.ts` (modified)
+- `travelplan/src/components/features/offline/useAutomaticLiveSwitch.ts` (new)
+- `travelplan/src/components/features/offline/OfflineShell.tsx` (modified)
+- `travelplan/src/components/features/offline/OfflineNotice.tsx` (modified)
+- `travelplan/src/components/features/offline/OfflineCopyKeeper.tsx` (modified)
+- `travelplan/src/components/features/offline/useShareDocument.ts` (modified)
+- `travelplan/test/offlineShell.test.tsx` (modified)
+- `travelplan/test/offlineOnlineSide.test.tsx` (modified)
+- `travelplan/test/offlineSwitchHold.test.tsx` (new)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (modified)
 
 ## Change Log
 
 - 2026-12-19: Story created via `bmad-create-story` (ready-for-dev).
+- 2026-12-19: Implemented via `bmad-dev-story`: probe every 15 s with two good checks >= 10 s apart, automatic switch with `?auto=1` (worker's 5 s limit kept), hold for MUI modals and the share sheet, 2-minute pause after a failed switch; 4949 tests green (review).
+- 2026-12-19: Code review (bmad-code-review): 1 decision (expired session: accepted as is), 3 patches applied (offline `/` switches to `/trips`; probe keeps its state when unchanged; test that checking goes on during the pause), 2 deferred (DW-462, DW-463), 24 dismissed. 4951 tests green, `tsc` and eslint clean. Status done; AC 8 (iPhone) remains Tommy's manual check.

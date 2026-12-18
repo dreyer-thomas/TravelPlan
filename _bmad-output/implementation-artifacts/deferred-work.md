@@ -4530,3 +4530,25 @@ severity: low
 summary: On a live page, if the headers arrive within 5 s and the body then stalls or breaks, the picture or document stays incomplete although a stored version exists. A worker test pins the current behaviour (an answer that came in time is read to its end).
 evidence: A fix has to read the whole body before answering, which gives up streaming for every stored file. The offline copy itself is not affected (`?offline=1`).
 status: open
+
+## Deferred from: code review of 17-3-back-to-live-data-by-itself (2026-12-19)
+
+### DW-462: The automatic switch lands on an error page when the server answers 500
+
+source_spec: `_bmad-output/implementation-artifacts/17-3-back-to-live-data-by-itself.md`
+origin: bmad-code-review of 17-3, 2026-12-19
+location: `travelplan/src/lib/offline/worker/offlineWorker.js` (`fetchWithinLimit`, `GATEWAY_ERRORS`)
+severity: low
+summary: The worker treats only 502/503/504 as unusable. If `/sw.js` answers the probe but the page itself answers 500, the automatic switch shows the error page instead of the copy. Before 17.3 this needed a tap; the worker's rule existed already.
+evidence: Pre-existing worker behaviour, which the story says does not change. Possible fix: the worker also treats a 500 on a navigation of a page the copy holds as unusable.
+status: open
+
+### DW-463: A share sheet that never settles blocks the automatic switch for good
+
+source_spec: `_bmad-output/implementation-artifacts/17-3-back-to-live-data-by-itself.md`
+origin: bmad-code-review of 17-3, 2026-12-19
+location: `travelplan/src/components/features/offline/useShareDocument.ts` (`share`)
+severity: low
+summary: If `navigator.share` never resolves (reported for some WebKit share targets), the hold is never released, so the page never switches by itself. `busyRef` already stayed stuck in that case (the share button stays dead), so this is a pre-existing hang that now also affects 17.3.
+evidence: Not reproduced. Possible fix: a cap timer that releases both the hold and `busyRef`.
+status: open

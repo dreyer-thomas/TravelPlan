@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { readStoredFile } from "@/lib/offline/fileStore";
+import { holdAutomaticSwitch } from "@/lib/offline/switchHold";
 import { ensureExtension, uploadContentType } from "@/lib/trips/documentUploads";
 
 /** Whether this browser has a share sheet that takes a PDF. Needs no tap. */
@@ -56,6 +57,8 @@ export const useShareDocument = (documentUrl: string, fileName: string, files: u
   const share = useCallback(async () => {
     if (busyRef.current) return;
     busyRef.current = true;
+    // Story 17.3: the share sheet is not in the DOM, so it holds the automatic switch to the live page itself.
+    let release: () => void = () => undefined;
     try {
       // No `await` when the file is ready: the tap would not be fresh any more.
       const file = fileRef.current ?? (await prepare());
@@ -63,6 +66,7 @@ export const useShareDocument = (documentUrl: string, fileName: string, files: u
         setState("gone");
         return;
       }
+      release = holdAutomaticSwitch();
       await navigator.share({ files: [file] });
     } catch (error) {
       const name = (error as { name?: string } | null)?.name;
@@ -72,6 +76,7 @@ export const useShareDocument = (documentUrl: string, fileName: string, files: u
       }
       // The user closed the sheet.
     } finally {
+      release();
       busyRef.current = false;
     }
     // Opened: a later tap reads the file again instead of keeping it in memory.

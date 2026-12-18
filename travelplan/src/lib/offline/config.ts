@@ -16,8 +16,14 @@ export const OFFLINE_REFRESH_AFTER_MS = 15 * 60 * 1000;
 /** How long a connection may stay silent before the copy is shown or offered. */
 export const OFFLINE_TIMEOUT_MS = 5000;
 
-/** How often the offline pages look whether the connection is back. */
-export const OFFLINE_PROBE_INTERVAL_MS = 60 * 1000;
+/** How often the offline pages look whether the connection is back. Story 17.3: 15 s, so the switch is quick. */
+export const OFFLINE_PROBE_INTERVAL_MS = 15 * 1000;
+
+/** Story 17.3. Two good checks count as "back" only this far apart; checks close together prove nothing. */
+export const OFFLINE_SWITCH_MIN_GAP_MS = 10 * 1000;
+
+/** Story 17.3. After an automatic switch that ended in the copy again, no further one for this long. */
+export const OFFLINE_SWITCH_PAUSE_MS = 2 * 60 * 1000;
 
 export const OFFLINE_CACHE_PREFIX = "travelplan-offline-";
 /** The saved trips, written by the app only. */
@@ -35,6 +41,9 @@ export const OFFLINE_META_KEY = "/__offline/meta";
 
 /** `?live=1`: a page load the worker gives all the time it needs ("load current data"). */
 export const OFFLINE_LIVE_PARAMETER = "live";
+
+/** Story 17.3. `?auto=1`: the app switched to the live page by itself; an offline page with it is a failed switch. */
+export const OFFLINE_AUTO_PARAMETER = "auto";
 
 export const OFFLINE_WORKER_URL = "/sw.js";
 export const OFFLINE_BUILD_HEADER = "X-TravelPlan-Build";

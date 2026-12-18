@@ -15,6 +15,8 @@ import {
   Typography,
 } from "@mui/material";
 import OfflineNotice from "@/components/features/offline/OfflineNotice";
+import { useAutomaticLiveSwitch } from "@/components/features/offline/useAutomaticLiveSwitch";
+import { useConnectionReturned } from "@/components/features/offline/useConnectionReturned";
 import { OfflineTripReadProvider } from "@/components/features/offline/TripReadProvider";
 import { useStoredFiles } from "@/components/features/offline/useStoredFiles";
 import { useTripCopies } from "@/components/features/offline/useTripCopies";
@@ -28,9 +30,10 @@ import { I18nProvider, useI18n } from "@/i18n/provider";
 import { assignLocation } from "@/lib/browser/assignLocation";
 import { reloadPage } from "@/lib/browser/reloadPage";
 import { removeAddressParameter } from "@/lib/offline/addressParameter";
-import { OFFLINE_LIVE_PARAMETER } from "@/lib/offline/config";
+import { OFFLINE_AUTO_PARAMETER, OFFLINE_LIVE_PARAMETER } from "@/lib/offline/config";
 import type { CopyEntry } from "@/lib/offline/copyStore";
 import { removeAllCopies } from "@/lib/offline/copySync";
+import { liveAddress, livePath } from "@/lib/offline/liveAddress";
 import { parseOfflineRoute, type OfflineRoute } from "@/lib/offline/offlineRoute";
 import type { StoredCopy } from "@/lib/offline/tripBundle";
 
@@ -54,9 +57,6 @@ export function OfflineShellSkeleton() {
   );
 }
 
-// `/offline` itself is never shown by the live app; its live counterpart is the trips list.
-const livePath = () => (window.location.pathname === "/offline" ? "/trips" : window.location.pathname);
-
 const tryAgain = () => {
   if (window.location.pathname === "/offline") assignLocation(livePath());
   else reloadPage();
@@ -64,11 +64,7 @@ const tryAgain = () => {
 
 /** The connection is known to be back: wait for the page however long it takes, or a slow server would only
  * ever show the copy again. */
-const loadLiveData = () => {
-  const query = new URLSearchParams(window.location.search);
-  query.set(OFFLINE_LIVE_PARAMETER, "1");
-  assignLocation(`${livePath()}?${query}`);
-};
+const loadLiveData = () => assignLocation(liveAddress(OFFLINE_LIVE_PARAMETER));
 
 const handleLinkClick = (event: MouseEvent) => {
   if (event.defaultPrevented || event.button !== 0) return;
@@ -248,6 +244,9 @@ function OfflineHeader() {
 export default function OfflineShell() {
   const pathname = usePathname();
   const { language: pageLanguage } = useI18n();
+  // Once here, so the notice and the automatic switch share one probe.
+  const { returned, confirmed } = useConnectionReturned();
+  useAutomaticLiveSwitch(confirmed);
   const entries = useTripCopies();
   const files = useStoredFiles(entries && entries.map((entry) => entry.tripId));
   const ready = entries !== null && files !== null;
@@ -263,12 +262,14 @@ export default function OfflineShell() {
     if (ready) document.documentElement.lang = language;
   }, [language, ready]);
 
-  // `?offline=1` asked the worker for this page at once, `?live=1` to wait for the network, which then failed.
-  // Without them in the address, a reload asks the network, with the usual limit.
+  // `?offline=1` asked the worker for this page at once, `?live=1` to wait for the network, which then failed;
+  // `?auto=1` marks a failed automatic switch, already read by `useAutomaticLiveSwitch` on mount. Without them
+  // in the address, a reload asks the network, with the usual limit.
   useEffect(() => {
     if (!ready) return;
     removeAddressParameter("offline");
     removeAddressParameter(OFFLINE_LIVE_PARAMETER);
+    removeAddressParameter(OFFLINE_AUTO_PARAMETER);
   }, [ready]);
 
   if (entries === null || files === null) return <OfflineShellSkeleton />;
@@ -277,7 +278,12 @@ export default function OfflineShell() {
     <I18nProvider key={language} initialLanguage={language}>
       <OfflineTripReadProvider copies={copies} files={files}>
         <Box onClickCapture={handleLinkClick} sx={{ minHeight: "100vh" }}>
-          <OfflineNotice asOf={tripCopy?.bundle.generatedAt ?? oldestDate(copies)} onRetry={tryAgain} onLoadLive={loadLiveData} />
+          <OfflineNotice
+            asOf={tripCopy?.bundle.generatedAt ?? oldestDate(copies)}
+            returned={returned}
+            onRetry={tryAgain}
+            onLoadLive={loadLiveData}
+          />
           <OfflineHeader />
           <OfflinePage route={route} entries={entries} copies={copies} />
           {entries.length > 0 && <DeleteOfflineData />}

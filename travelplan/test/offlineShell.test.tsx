@@ -9,6 +9,7 @@ import type { Language } from "@/i18n";
 import type { TripAccessRole } from "@/lib/auth/tripAccessRole";
 import { beginFirstSave, listCopies, writeFirstCopy } from "@/lib/offline/copyStore";
 import { OFFLINE_PROBE_INTERVAL_MS } from "@/lib/offline/config";
+import { holdAutomaticSwitch } from "@/lib/offline/switchHold";
 import { formatCopyDate } from "@/lib/offline/formatCopyDate";
 import { MemoryCacheStorage, stubCaches } from "./helpers/memoryCaches";
 import { offlineBundle, removeServiceWorkerStub, stubServiceWorker } from "./helpers/offlineFixtures";
@@ -368,6 +369,7 @@ describe("retry and the return of the connection", () => {
 
   it.each([
     ["/offline", "/trips?live=1"],
+    ["/", "/trips?live=1"],
     ["/trips/trip-1/days/day-1?x=1", "/trips/trip-1/days/day-1?x=1&live=1"],
   ])("loads the live page for %s", async (address, target) => {
     await open(address);
@@ -389,7 +391,7 @@ describe("retry and the return of the connection", () => {
     expect(screen.queryByText("The connection is back.")).not.toBeInTheDocument();
   });
 
-  it("looks every minute, gives up a silent answer after 5 seconds, and stops with the page", async () => {
+  it("looks every 15 seconds, gives up a silent answer after 5 seconds, and stops with the page", async () => {
     const view = await open("/trips/trip-1");
     view.unmount();
     vi.useFakeTimers();
@@ -402,6 +404,8 @@ describe("retry and the return of the connection", () => {
     fetchMock.mockImplementation(
       (_input, init) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
     );
+    // Story 17.3: every 15 s, so the live page is back within about half a minute.
+    expect(OFFLINE_PROBE_INTERVAL_MS).toBe(15_000);
     await act(() => vi.advanceTimersByTimeAsync(OFFLINE_PROBE_INTERVAL_MS));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
@@ -424,6 +428,220 @@ describe("retry and the return of the connection", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     hidden.mockRestore();
     await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+  });
+});
+
+/** Story 17.3. Back to the live page by itself, once the connection holds. */
+describe("switching back by itself", () => {
+  beforeEach(() => save());
+  const good = () => new Response("x", { status: 200, headers: { "X-TravelPlan-Build": "b2" } });
+  const SECOND = 1000;
+
+  /** Under fake timers from the start, so the probe's interval is a fake one too. */
+  const openTimed = async (address: string) => {
+    window.history.replaceState(null, "", address);
+    vi.useFakeTimers();
+    render(
+      <Providers>
+        <OfflineShell />
+      </Providers>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(screen.queryByTestId("offline-shell-loading")).not.toBeInTheDocument();
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const online = () => act(() => void window.dispatchEvent(new Event("online")));
+  const setVisibility = (spy: ReturnType<typeof vi.spyOn>, state: "visible" | "hidden") => {
+    spy.mockReturnValue(state);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  /** Good answers from now on; `online` at once and the interval 15 s later make two good checks. */
+  const confirmConnection = async () => {
+    fetchMock.mockImplementation(async () => good());
+    await online();
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+  };
+
+  it("switches on the second good check of the interval, not on the first", async () => {
+    await openTimed("/trips/trip-1");
+    fetchMock.mockImplementation(async () => good());
+    await wait(OFFLINE_PROBE_INTERVAL_MS - 10);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("The connection is back.")).toBeInTheDocument();
+    expect(assignLocation).not.toHaveBeenCalled();
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // A normal navigation, so the worker keeps its 5 s limit; never `live=1`.
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1?auto=1");
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it("switches only once, however many good checks follow, also after a new run of them", async () => {
+    await openTimed("/trips/trip-1");
+    await confirmConnection();
+    expect(assignLocation).toHaveBeenCalledOnce();
+    // The page may take a moment to go; meanwhile the connection drops and returns.
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    // One interval at a time: React renders the states in between only at the end of each step.
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(screen.queryByText("The connection is back.")).not.toBeInTheDocument();
+    for (let step = 0; step < 3; step += 1) await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(screen.getByText("The connection is back.")).toBeInTheDocument();
+    expect(assignLocation).toHaveBeenCalledOnce();
+  });
+
+  it("does not count two good checks less than 10 seconds apart as two", async () => {
+    await openTimed("/trips/trip-1");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fetchMock.mockImplementation(async () => good());
+    await online();
+    await wait(2 * SECOND);
+    setVisibility(visibility, "visible");
+    await wait(10);
+    await online();
+    await wait(7 * SECOND);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(assignLocation).not.toHaveBeenCalled();
+    // The interval, 15 s after the first good check.
+    await wait(6 * SECOND);
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1?auto=1");
+    visibility.mockRestore();
+  });
+
+  it("starts counting again after a failed check", async () => {
+    await openTimed("/trips/trip-1");
+    fetchMock.mockImplementation(async () => good());
+    await online();
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(screen.queryByText("The connection is back.")).not.toBeInTheDocument();
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(screen.getByText("The connection is back.")).toBeInTheDocument();
+    expect(assignLocation).not.toHaveBeenCalled();
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(assignLocation).toHaveBeenCalledOnce();
+  });
+
+  it("starts counting again when the page was hidden, and neither looks nor switches while hidden", async () => {
+    await openTimed("/trips/trip-1");
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fetchMock.mockImplementation(async () => good());
+    await online();
+    await wait(5 * SECOND);
+    setVisibility(visibility, "hidden");
+    await wait(OFFLINE_PROBE_INTERVAL_MS * 4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(assignLocation).not.toHaveBeenCalled();
+    // Back in front: a check at once, which is the first of a new run.
+    setVisibility(visibility, "visible");
+    await wait(10);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(assignLocation).not.toHaveBeenCalled();
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    expect(assignLocation).toHaveBeenCalledOnce();
+    visibility.mockRestore();
+  });
+
+  it.each([
+    ["/trips", "/trips?auto=1"],
+    ["/offline", "/trips?auto=1"],
+    ["/", "/trips?auto=1"],
+    ["/trips/trip-1", "/trips/trip-1?auto=1"],
+    ["/trips/trip-1/days/day-1?x=1", "/trips/trip-1/days/day-1?x=1&auto=1"],
+    ["/trips/trip-1/costs", "/trips/trip-1/costs?auto=1"],
+    ["/trips/trip-1/packing?tag=a", "/trips/trip-1/packing?tag=a&auto=1"],
+  ])("opens the live version of %s", async (address, target) => {
+    await openTimed(address);
+    await confirmConnection();
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith(target);
+  });
+
+  it("follows the page the reader has moved to", async () => {
+    await openTimed("/trips/trip-1");
+    act(() => window.history.pushState(null, "", "/trips/trip-1/days/day-2"));
+    await confirmConnection();
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1/days/day-2?auto=1");
+  });
+
+  it("waits while the delete confirmation is open, and switches within a second of closing it, without asking again", async () => {
+    await openTimed("/trips/trip-1");
+    fireEvent.click(screen.getByRole("button", { name: "Delete offline data from this device" }));
+    await wait(500);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await confirmConnection();
+    await wait(10 * SECOND);
+    expect(assignLocation).not.toHaveBeenCalled();
+    const checks = fetchMock.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Keep offline data" }));
+    // The closing animation, then the next look a second later at most.
+    await wait(1500);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await wait(500);
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1?auto=1");
+    expect(fetchMock).toHaveBeenCalledTimes(checks);
+  });
+
+  it("waits while a menu is open", async () => {
+    await openTimed("/trips/trip-1/days/day-1");
+    await wait(30);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await wait(500);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await confirmConnection();
+    await wait(5 * SECOND);
+    expect(assignLocation).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    // The menu's closing animation, then the next look a second later at most.
+    await wait(2000);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await wait(1000);
+    expect(assignLocation).toHaveBeenCalledOnce();
+  });
+
+  it("waits while the share sheet is open, and switches once it is closed", async () => {
+    await openTimed("/trips/trip-1");
+    const release = holdAutomaticSwitch();
+    await confirmConnection();
+    await wait(30 * SECOND);
+    expect(assignLocation).not.toHaveBeenCalled();
+    release();
+    await wait(1000);
+    expect(assignLocation).toHaveBeenCalledOnce();
+  });
+
+  it("does not switch when the connection fails again while it waits", async () => {
+    await openTimed("/trips/trip-1");
+    const release = holdAutomaticSwitch();
+    await confirmConnection();
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    await wait(OFFLINE_PROBE_INTERVAL_MS);
+    release();
+    await wait(5 * SECOND);
+    expect(assignLocation).not.toHaveBeenCalled();
+  });
+
+  it("pauses for 2 minutes after a switch that ended in the copy, offering the live data meanwhile", async () => {
+    await openTimed("/trips/trip-1/days/day-1?x=1&auto=1");
+    // The marker is read and gone; a reload acts normally.
+    expect(window.location.search).toBe("?x=1");
+    await confirmConnection();
+    const checksBefore = fetchMock.mock.calls.length;
+    await wait(OFFLINE_PROBE_INTERVAL_MS * 6);
+    expect(assignLocation).not.toHaveBeenCalled();
+    // It keeps checking during the pause (AC 4).
+    expect(fetchMock.mock.calls.length).toBe(checksBefore + 6);
+    expect(screen.getByText("The connection is back.")).toBeInTheDocument();
+    // 2 minutes after the page opened.
+    await wait(2 * 60 * SECOND - OFFLINE_PROBE_INTERVAL_MS * 7);
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1/days/day-1?x=1&auto=1");
+  });
+
+  it("keeps the button for the live data during the pause, waiting without a limit", async () => {
+    await openTimed("/trips/trip-1?auto=1");
+    await confirmConnection();
+    fireEvent.click(screen.getByRole("button", { name: "Load current data" }));
+    expect(assignLocation).toHaveBeenCalledExactlyOnceWith("/trips/trip-1?live=1");
   });
 });
 
