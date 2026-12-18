@@ -1,0 +1,6 @@
+{
+  "client_id": "https://plan.dreyer-travels.de/oauth-clients/meta-ai.json",
+  "client_name": "Meta AI",
+  "redirect_uris": ["https://agent.meta.ai/api/hatch/oauth/callback"],
+  "token_endpoint_auth_method": "none"
+}
