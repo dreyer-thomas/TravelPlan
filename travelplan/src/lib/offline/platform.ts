@@ -13,7 +13,8 @@ export const isIosDevice = (): boolean =>
   // iPadOS calls itself a Mac; no Mac has a touch screen.
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-const isHomeScreenApp = (): boolean =>
+/** Opened from the home screen (or as an installed desktop app), not in a browser tab. */
+export const isHomeScreenApp = (): boolean =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true ||
   (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches);
 

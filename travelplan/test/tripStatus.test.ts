@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveTripStatus, startOfTodayUtc, type TripStatusInput } from "@/lib/trips/tripStatus";
+import { deriveTripStatus, isRunningOn, startOfTodayUtc, type TripStatusInput } from "@/lib/trips/tripStatus";
 
 const TODAY = new Date("2026-08-01T00:00:00.000Z");
 
@@ -93,5 +93,28 @@ describe("startOfTodayUtc", () => {
     expect(startOfTodayUtc(new Date(2026, 7, 1, 23, 30)).toISOString()).toBe("2026-08-01T00:00:00.000Z");
     // 00:30 local on Aug 1 is still Jul 31 in UTC for any negative offset - "today" stays Aug 1.
     expect(startOfTodayUtc(new Date(2026, 7, 1, 0, 30)).toISOString()).toBe("2026-08-01T00:00:00.000Z");
+  });
+});
+
+describe("isRunningOn (Story 17.4)", () => {
+  const dates = (startDate: string, endDate: string) => ({ startDate, endDate });
+
+  it("is true on the first day, a middle day and the last day", () => {
+    expect(isRunningOn(dates("2026-08-01T00:00:00.000Z", "2026-08-05T00:00:00.000Z"), TODAY)).toBe(true);
+    expect(isRunningOn(dates("2026-07-28T00:00:00.000Z", "2026-08-05T00:00:00.000Z"), TODAY)).toBe(true);
+    expect(isRunningOn(dates("2026-07-28T00:00:00.000Z", "2026-08-01T00:00:00.000Z"), TODAY)).toBe(true);
+  });
+
+  it("is true for a one-day trip today", () => {
+    expect(isRunningOn(dates("2026-08-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z"), TODAY)).toBe(true);
+  });
+
+  it("is false the day before the start and the day after the end", () => {
+    expect(isRunningOn(dates("2026-08-02T00:00:00.000Z", "2026-08-05T00:00:00.000Z"), TODAY)).toBe(false);
+    expect(isRunningOn(dates("2026-07-25T00:00:00.000Z", "2026-07-31T00:00:00.000Z"), TODAY)).toBe(false);
+  });
+
+  it("is false for dates it cannot read", () => {
+    expect(isRunningOn(dates("not a date", "2026-08-05T00:00:00.000Z"), TODAY)).toBe(false);
   });
 });

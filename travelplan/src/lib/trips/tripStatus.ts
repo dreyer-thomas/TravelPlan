@@ -49,3 +49,12 @@ export const deriveTripStatus = (trip: TripStatusInput, todayUtc: Date): TripSta
   // 4. AC2.
   return "planned";
 };
+
+/**
+ * Story 17.4. Whether the trip runs on `todayUtc` (from `startOfTodayUtc`): first day <= today <= last day, on the
+ * same basis as `deriveTripStatus`.
+ */
+export const isRunningOn = (trip: Pick<TripStatusInput, "startDate" | "endDate">, todayUtc: Date): boolean => {
+  const today = todayUtc.getTime();
+  return new Date(trip.startDate).getTime() <= today && today <= new Date(trip.endDate).getTime();
+};

@@ -4552,3 +4552,15 @@ severity: low
 summary: If `navigator.share` never resolves (reported for some WebKit share targets), the hold is never released, so the page never switches by itself. `busyRef` already stayed stuck in that case (the share button stays dead), so this is a pre-existing hang that now also affects 17.3.
 evidence: Not reproduced. Possible fix: a cap timer that releases both the hold and `busyRef`.
 status: open
+
+## Deferred from: code review of 17-4-start-on-todays-day (2026-12-19)
+
+### DW-464: The offline shell shows "copy unreadable" instead of the list when every copy is unreadable
+
+source_spec: `_bmad-output/implementation-artifacts/17-4-start-on-todays-day.md`
+origin: bmad-code-review of 17-4, 2026-12-19
+location: `travelplan/src/components/features/offline/OfflineShell.tsx:132`
+severity: low
+summary: With no readable copy (`copies.length === 0`) the shell shows the `offline.copyUnreadable` message, not the offline trips list. Story 17.4 AC 5 says "the offline trips list is shown" for an unreadable copy of the running trip; that holds while at least one other copy is readable.
+evidence: Pre-existing shell behaviour from 17.1, not changed by 17.4. The list would be empty in that case anyway.
+status: open

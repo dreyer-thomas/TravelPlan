@@ -19,6 +19,7 @@ import {
   WarningTriangleIcon,
 } from "@/components/features/trips/TripIcons";
 import TripImportDialog from "@/components/features/trips/TripImportDialog";
+import StartOnTodayJump, { useStartOnToday } from "@/components/features/trips/StartOnToday";
 import type { TripAccessRole } from "@/lib/auth/tripAccessRole";
 import { withImageCacheBuster } from "@/lib/trips/imageUploads";
 import { formatCost } from "@/lib/trips/formatCost";
@@ -114,7 +115,7 @@ export default function TripsDashboard() {
    * say how much of the account the page represents.
    */
   const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -144,7 +145,7 @@ export default function TripsDashboard() {
   }, []);
 
   const loadTrips = useCallback(async () => {
-    setLoading(true);
+    setFetching(true);
     setError(null);
 
     try {
@@ -174,13 +175,18 @@ export default function TripsDashboard() {
       setTrips([]);
       setTotalCount(0);
     } finally {
-      setLoading(false);
+      setFetching(false);
     }
   }, [todayUtc, readTrips]);
 
   useEffect(() => {
     loadTrips();
   }, [loadTrips]);
+
+  // Story 17.4: at the start of the home-screen app, one trip running today opens its day instead. Until that is
+  // decided the list stays in its loading state, so it does not flash up before the jump.
+  const { deciding, jumpTo } = useStartOnToday(trips, fetching, todayUtc);
+  const loading = fetching || deciding;
 
   // Both counters, because each one alone admits a contradiction and they are different ones.
   //
@@ -438,6 +444,7 @@ export default function TripsDashboard() {
 
   return (
     <Box display="flex" flexDirection="column">
+      {jumpTo && <StartOnTodayJump href={jumpTo} />}
       <Box
         sx={{
           display: "flex",
@@ -481,6 +488,8 @@ export default function TripsDashboard() {
           <Button
             variant="outlined"
             onClick={handleOpenImport}
+            // Story 17.4: a jump decided meanwhile would close the dialog and lose what was typed.
+            disabled={deciding}
             startIcon={<UploadIcon />}
             sx={{ "& .MuiButton-startIcon > *:nth-of-type(1)": { fontSize: 15 } }}
           >
@@ -489,6 +498,8 @@ export default function TripsDashboard() {
           <Button
             variant="contained"
             onClick={handleOpenCreate}
+            // Story 17.4: a jump decided meanwhile would close the dialog and lose what was typed.
+            disabled={deciding}
             startIcon={<PlusIcon />}
             // MUI's `ButtonStartIcon` sets `& > *:nth-of-type(1) { font-size: 20px }` at a higher
             // specificity than the `sx` on the icon itself, so the glyph has to be sized from here to
