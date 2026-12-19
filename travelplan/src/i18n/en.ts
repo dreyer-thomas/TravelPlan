@@ -1119,6 +1119,17 @@ const en: Dictionary = {
   // which is the defect Story 5.11's review found on two comboboxes. The *visible* label stays the
   // bare name; this string is what `aria-label` overrides it with.
   "trips.documents.openDocument": "Open {name} ({index} of {total})",
+  // Story 17.5: the document viewer on iPhone and iPad.
+  "documents.viewer.label": "Document {name}",
+  "documents.viewer.loading": "Loading the document …",
+  "documents.viewer.share": "Share",
+  "documents.viewer.loadFailed": "The document could not be loaded.",
+  "documents.viewer.cannotShow": "This document cannot be shown here.",
+  "documents.viewer.page": "Page {index} of {total}",
+  "documents.viewer.pageFailed": "This page cannot be shown.",
+  "documents.viewer.notStored": "This document is no longer saved offline.",
+  "documents.viewer.tapAgain": "Tap again to share",
+  "documents.viewer.shareFailed": "This document cannot be shared here.",
   // The `+N` control's only accessible name, read aloud rather than seen, so it takes the codebase's
   // singular-twin treatment rather than a written-out "(s)" a screen reader would spell out.
   // `formatMessage` has no plural support — see the note on `trips.gallery.showMoreImages`.

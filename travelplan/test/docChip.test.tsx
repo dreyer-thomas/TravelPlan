@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DocumentViewerContextTestProvider } from "./helpers/documentViewer";
 import DocChip from "@/components/ui/DocChip";
 import { emotionDeclarations } from "./helpers/emotionStyles";
 import { renderWithProviders } from "./helpers/renderWithProviders";
@@ -28,8 +29,8 @@ describe("DocChip", () => {
 
     const chip = screen.getByRole("link");
     // An anchor rather than a button is what makes the chip keyboard-reachable over the timeline
-    // card's stretched edit overlay (`overlaidContentSx`'s `"& a, & button"` opt-in) and what keeps
-    // an image document out of `FullscreenPhotoViewer` — there is no click handler to route it there.
+    // card's stretched edit overlay (`overlaidContentSx`'s `"& a, & button"` opt-in). Outside iPhone and
+    // iPad it stays one for images too (Story 17.5 below).
     expect(chip.tagName).toBe("A");
     expect(chip).toHaveAttribute("href", DOCUMENT_URL);
     expect(chip).toHaveAttribute("target", "_blank");
@@ -119,5 +120,66 @@ describe("DocChip", () => {
     renderWithProviders(<DocChip documentUrl={DOCUMENT_URL} fileName="Ticket Rom.pdf" index={0} total={1} />);
     expect(screen.queryByTestId("ai-badge")).toBeNull();
     expect(screen.getByRole("link").textContent).toBe("Ticket Rom");
+  });
+
+  describe("on iPhone and iPad, online (Story 17.5)", () => {
+    const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 Version/27.3 Safari/604.1";
+    const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/27.3 Safari/604.1";
+    const openPdf = vi.fn();
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      openPdf.mockReset();
+      Reflect.deleteProperty(window.navigator, "maxTouchPoints");
+    });
+
+    const onDevice = (userAgent: string, touchPoints = 5) => {
+      vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
+      Object.defineProperty(window.navigator, "maxTouchPoints", { configurable: true, value: touchPoints });
+    };
+    const renderChip = (documentUrl: string, withViewer = true) =>
+      renderWithProviders(
+        withViewer ? (
+          <DocumentViewerContextTestProvider openPdf={openPdf}>
+            <DocChip documentUrl={documentUrl} fileName="Ticket Rom.pdf" index={0} total={2} />
+          </DocumentViewerContextTestProvider>
+        ) : (
+          <DocChip documentUrl={documentUrl} fileName="Ticket Rom.pdf" index={0} total={2} />
+        ),
+      );
+
+    it.each([
+      ["iPhone", IPHONE, 5],
+      ["iPad", IPAD, 5],
+    ])("on an %s a PDF is a button that opens the viewer with the live address", (_device, userAgent, touchPoints) => {
+      onDevice(userAgent, touchPoints);
+      renderChip(DOCUMENT_URL);
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open Ticket Rom (1 of 2)" }));
+      expect(openPdf).toHaveBeenCalledWith({ src: DOCUMENT_URL, documentUrl: DOCUMENT_URL, fileName: "Ticket Rom.pdf", offline: false });
+    });
+
+    it("stays the link on a Mac without a touch screen", () => {
+      onDevice(IPAD, 0);
+      renderChip(DOCUMENT_URL);
+      expect(screen.getByRole("link")).toHaveAttribute("target", "_blank");
+      expect(openPdf).not.toHaveBeenCalled();
+    });
+
+    it("stays the link without a viewer to open", () => {
+      onDevice(IPHONE);
+      renderChip(DOCUMENT_URL, false);
+      expect(screen.getByRole("link")).toHaveAttribute("href", DOCUMENT_URL);
+    });
+
+    it("opens an image document full screen inside the app, online too", async () => {
+      onDevice(IPHONE);
+      const imageUrl = DOCUMENT_URL.replace(/\.pdf$/, ".png");
+      renderChip(imageUrl);
+      fireEvent.click(screen.getByRole("button", { name: /Ticket Rom/ }));
+      const viewer = within(await screen.findByRole("dialog"));
+      expect(viewer.getByRole("img", { name: "Ticket Rom" })).toHaveAttribute("src", imageUrl);
+      expect(openPdf).not.toHaveBeenCalled();
+    });
   });
 });

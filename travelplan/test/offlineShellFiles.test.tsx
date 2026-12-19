@@ -9,7 +9,11 @@ import { MemoryCacheStorage, stubCaches } from "./helpers/memoryCaches";
 import { offlineBundle, offlineFiles, removeServiceWorkerStub, stubServiceWorker } from "./helpers/offlineFixtures";
 import { Providers } from "./helpers/renderWithProviders";
 
-/** Story 17.2 (AC 6-8). Documents and photos on the offline pages. */
+/** Story 17.2 (AC 6-8). Documents and photos on the offline pages. Story 17.5: on iPhone and iPad a PDF opens in
+ * the document viewer. pdf.js is replaced here (jsdom has no canvas); `documentViewer.test.tsx` covers the viewer. */
+
+const { openPdfDocument } = vi.hoisted(() => ({ openPdfDocument: vi.fn() }));
+vi.mock("@/lib/pdf/pdfDocument", () => ({ openPdfDocument, PdfUnreadableError: class extends Error {} }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
@@ -23,7 +27,14 @@ const at = (name: string) => `/uploads/trips/trip-1/${name}`;
 const FILES = "travelplan-offline-files-trip-1";
 
 let storage: MemoryCacheStorage;
-const fetchMock = vi.fn<() => Promise<Response>>();
+const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
+/** Stands in for the service worker, which answers `?offline=1` from the device. Nothing else may be asked. */
+const fromDevice = async (input: RequestInfo | URL): Promise<Response> => {
+  const address = new URL(String(input), "http://localhost");
+  if (address.searchParams.get("offline") !== "1") throw new TypeError("offline");
+  const stored = await (await storage.open(FILES)).match(address.pathname);
+  return stored ?? new Response(null, { status: 404 });
+};
 
 /** A saved trip with these files on the device. */
 const save = async (names: string[], bundle = offlineBundle()) => {
@@ -54,15 +65,21 @@ const sources = () => [...document.querySelectorAll("img")].map((image) => image
 beforeEach(() => {
   storage = stubCaches();
   stubServiceWorker();
-  fetchMock.mockReset().mockRejectedValue(new TypeError("offline"));
+  fetchMock.mockReset().mockImplementation(fromDevice);
+  openPdfDocument.mockReset().mockResolvedValue({
+    pageCount: 2,
+    pageSize: () => ({ width: 595, height: 842 }),
+    render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+    destroy: async () => undefined,
+  });
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("scrollTo", vi.fn());
 });
 
 afterEach(() => {
   cleanup();
-  // No page asks the network for anything.
-  expect(fetchMock).not.toHaveBeenCalled();
+  // No page asks the network for anything; only the document viewer reads a file, from the device.
+  for (const [input] of fetchMock.mock.calls) expect(String(input)).toMatch(/^\/uploads\/trips\/trip-1\/[^?]+\?offline=1$/);
   removeServiceWorkerStub();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -194,7 +211,6 @@ describe("documents", () => {
 
   describe("on an iPhone", () => {
     const share = vi.fn<(data: { files: File[] }) => Promise<void>>();
-    const refusal = (name: string) => new DOMException("x", name);
     const ticket = () => screen.findByRole("button", { name: /Ticket/ });
 
     beforeEach(() => {
@@ -204,78 +220,64 @@ describe("documents", () => {
       Object.defineProperty(window.navigator, "canShare", { configurable: true, value: () => true });
     });
 
-    it("opens a PDF through the share sheet, with its name and type", async () => {
+    it("opens a PDF in the document viewer, from the device (Story 17.5)", async () => {
+      await save(ALL);
+      await openDay();
+      fireEvent.click(await ticket());
+      const viewer = within(await screen.findByRole("dialog", { name: "Document Ticket" }));
+      expect(await viewer.findAllByRole("img", { name: /^Page \d of 2$/ })).toHaveLength(2);
+      expect(fetchMock).toHaveBeenCalledWith(`${at("t.pdf")}?offline=1`, expect.anything());
+      const [bytes] = openPdfDocument.mock.calls[0] as [Uint8Array];
+      expect(new TextDecoder().decode(bytes)).toBe("content of t.pdf");
+      expect(share).not.toHaveBeenCalled();
+    });
+
+    it("closes back to the same place: no navigation, focus on the chip", async () => {
       await save(ALL);
       await openDay();
       const button = await ticket();
-      fireEvent.pointerDown(button);
-      await settle();
+      button.focus();
       fireEvent.click(button);
+      const viewer = within(await screen.findByRole("dialog"));
+      await viewer.findAllByRole("img", { name: /^Page/ });
+      fireEvent.click(viewer.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(window.location.pathname).toBe("/trips/trip-1/days/day-1");
+      expect(button).toHaveFocus();
+    });
+
+    it("shares the file from the viewer, with its name and type", async () => {
+      await save(ALL);
+      await openDay();
+      fireEvent.click(await ticket());
+      const viewer = within(await screen.findByRole("dialog"));
+      fireEvent.click(await viewer.findByRole("button", { name: "Share" }));
       // In the same step as the tap, or iOS may refuse it.
       expect(share).toHaveBeenCalledOnce();
       const [file] = share.mock.calls[0][0].files;
       expect([file.name, file.type]).toEqual(["Ticket.pdf", "application/pdf"]);
       expect(file.size).toBe("content of t.pdf".length);
-      await settle();
-      expect(screen.queryByText("Tap again to open")).not.toBeInTheDocument();
     });
 
-    it("works without a pointer, and ignores a second tap while the sheet is open", async () => {
+    it("says so when the browser has removed the file, and the chip says it again (AC 6, review)", async () => {
       await save(ALL);
       await openDay();
-      let close: () => void = () => undefined;
-      share.mockReturnValueOnce(new Promise((resolve) => (close = resolve)));
-      const button = await ticket();
-      fireEvent.click(button);
-      fireEvent.click(button);
-      await settle();
-      fireEvent.click(button);
-      await settle();
-      expect(share).toHaveBeenCalledOnce();
-      close();
-      await settle();
-      fireEvent.click(button);
-      await settle();
-      expect(share).toHaveBeenCalledTimes(2);
-    });
-
-    it("says nothing when the sheet is closed", async () => {
-      await save(ALL);
-      await openDay();
-      share.mockRejectedValueOnce(refusal("AbortError"));
+      await storage.delete(FILES);
       fireEvent.click(await ticket());
-      await settle();
-      expect(share).toHaveBeenCalledOnce();
-      expect(screen.queryByText("Tap again to open")).not.toBeInTheDocument();
-    });
-
-    it("asks for a second tap when iOS refuses, and shares at once then", async () => {
-      await save(ALL);
-      await openDay();
-      share.mockRejectedValueOnce(refusal("NotAllowedError"));
-      const button = await ticket();
-      fireEvent.click(button);
-      expect(await screen.findByText("Tap again to open")).toBeInTheDocument();
-      fireEvent.pointerDown(button);
-      fireEvent.click(button);
-      expect(share).toHaveBeenCalledTimes(2);
-      await waitFor(() => expect(screen.queryByText("Tap again to open")).not.toBeInTheDocument());
-    });
-
-    it("falls back to the link when the share sheet does not take the file", async () => {
-      await save(ALL);
-      await openDay();
-      share.mockRejectedValueOnce(refusal("DataError"));
-      fireEvent.click(await ticket());
-      expect(await screen.findByRole("link", { name: /Ticket/ })).toHaveAttribute("href", `${at("t.pdf")}?offline=1`);
-      expect(screen.getByText("Tap again to open")).toBeInTheDocument();
+      const viewer = within(await screen.findByRole("dialog"));
+      expect(await viewer.findByText("This document is no longer saved offline.")).toBeInTheDocument();
+      expect(viewer.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+      expect(openPdfDocument).not.toHaveBeenCalled();
+      fireEvent.click(viewer.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Ticket/ })).not.toBeInTheDocument());
+      expect(within(screen.getByText("Ticket").parentElement!).getByText("Not saved offline")).toBeInTheDocument();
     });
 
     it("offers the document again once its file is back", async () => {
       await save(ALL);
       await openDay();
       await storage.delete(FILES);
-      fireEvent.click(await ticket());
+      await act(() => notifyFilesChanged());
       await waitFor(() => expect(screen.queryByRole("button", { name: /Ticket/ })).not.toBeInTheDocument());
       await act(async () => {
         await (await storage.open(FILES)).put(at("t.pdf"), new Response("new"));
@@ -284,25 +286,14 @@ describe("documents", () => {
       expect(await ticket()).toBeInTheDocument();
     });
 
-    it("says so when the browser has removed the file", async () => {
+    it("opens the viewer without Share where the browser has no share sheet for files", async () => {
+      Object.defineProperty(window.navigator, "canShare", { configurable: true, value: () => false });
       await save(ALL);
       await openDay();
-      await storage.delete(FILES);
       fireEvent.click(await ticket());
-      await waitFor(() => expect(screen.queryByRole("button", { name: /Ticket/ })).not.toBeInTheDocument());
-      expect(within(screen.getByText("Ticket").parentElement!).getByText("Not saved offline")).toBeInTheDocument();
-      expect(share).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ["refuses files", () => Object.defineProperty(window.navigator, "canShare", { configurable: true, value: () => false })],
-      ["has no canShare", () => Reflect.deleteProperty(window.navigator, "canShare")],
-      ["has no share sheet", () => Reflect.deleteProperty(window.navigator, "share")],
-    ])("falls back to the link where the browser %s", async (_name, arrange) => {
-      arrange();
-      await save(ALL);
-      await openDay();
-      expect(screen.getByRole("link", { name: /Ticket/ })).toHaveAttribute("href", `${at("t.pdf")}?offline=1`);
+      const viewer = within(await screen.findByRole("dialog"));
+      await viewer.findAllByRole("img", { name: /^Page/ });
+      expect(viewer.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
     });
 
     it("shows a document that is an image full screen, alone", async () => {
@@ -314,7 +305,7 @@ describe("documents", () => {
       const viewer = within(await screen.findByRole("dialog"));
       expect(viewer.getByRole("img", { name: "Ticket" })).toHaveAttribute("src", `${at("qr.png")}?offline=1`);
       expect(viewer.queryByRole("button", { name: /next/i })).not.toBeInTheDocument();
-      expect(share).not.toHaveBeenCalled();
+      expect(openPdfDocument).not.toHaveBeenCalled();
     });
 
     it("says visibly that a document is not on the device", async () => {

@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Box, Typography } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { useTheme } from "@mui/material/styles";
+import { useDocumentViewer } from "@/components/features/documents/DocumentViewerProvider";
 import { useOfflineState } from "@/components/features/offline/TripReadProvider";
-import { canSharePdf, useShareDocument } from "@/components/features/offline/useShareDocument";
 import { DocumentIcon } from "@/components/features/trips/TripIcons";
 import AiBadge from "@/components/ui/AiBadge";
 import FullscreenPhotoViewer from "@/components/ui/FullscreenPhotoViewer";
@@ -26,12 +26,11 @@ import { documentDisplayName, documentUrlExtension, isPdfDocumentUrl } from "@/l
  * variant. It lives in `src/components/ui/` for the same reason `FullscreenPhotoViewer` does: shared
  * chrome used across feature areas, owned by none of them.
  *
- * **Online it renders as an `<a target="_blank">`, never a button with a click handler.** Three things follow
+ * **Outside iPhone and iPad it renders as an `<a target="_blank">`**, online and offline. Three things follow
  * from that with no extra wiring: it is keyboard-reachable and announced as a link, the browser owns
  * the new tab, and `overlaidContentSx`'s `"& a, & button"` opt-in (`TripDayView.tsx`) restores its
  * pointer events over the card's stretched edit overlay — the same mechanism the existing `linkUrl`
- * control relies on. It is also why an image document cannot end up in `FullscreenPhotoViewer` (AC6):
- * there is no handler here to route one into it.
+ * control relies on.
  *
  * **This component draws the chip and nothing else.** Removal is the caller's, mirroring how
  * `PhotoUploadField` positions its own 44px remove button beside/over the thumbnail rather than
@@ -40,12 +39,19 @@ import { documentDisplayName, documentUrlExtension, isPdfDocumentUrl } from "@/l
  * inside an anchor — which is invalid HTML and unreachable for exactly the assistive technology the
  * 44px target is for.
  *
- * **Offline (Story 17.2)** it depends on where the file is and on the device:
- * - not on the device: plain text in the same shape, with "Not saved offline" after the name;
- * - iPhone and iPad: a button. In the home-screen app a new tab has no way back, so a PDF goes to the share
- *   sheet (or to the link, if the sheet does not take it), and an image opens full screen as a single picture, which mixes with no photo of the trip;
- * - everywhere else: the link, with the address the service worker answers from the device.
+ * **Offline (Story 17.2)** a file that is not on the device is plain text in the same shape, with "Not saved
+ * offline" after the name; a stored one is opened through the address the service worker answers from the device.
+ *
+ * **iPhone and iPad (Story 17.5), online and offline:** a button, because in the home-screen app a new tab has no
+ * way back. A PDF opens in the full-screen `DocumentViewer` (which has *Teilen*), through `useDocumentViewer()`,
+ * so this file never imports pdf.js; without a provider it stays the link. An image opens full screen as a
+ * single picture, which mixes with no photo of the trip. The decision waits for the browser: the server renders
+ * the link, so the first render matches it.
  */
+
+const subscribeToNothing = () => () => undefined;
+/** iPhone or iPad; `false` on the server and while hydrating, which then switches to the browser's answer. */
+const useIsIosDevice = (): boolean => useSyncExternalStore(subscribeToNothing, isIosDevice, () => false);
 
 export type DocChipProps = {
   /** Where the document lives. The href verbatim — the chip never rewrites or cache-busts it. */
@@ -76,27 +82,31 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
   const { tokens } = useTheme().palette;
   const { t } = useI18n();
   const { offline, fileSrc } = useOfflineState();
-  const { state: shareState, prepare, share } = useShareDocument(documentUrl, fileName, fileSrc);
+  const documentViewer = useDocumentViewer();
+  const isIos = useIsIosDevice();
   const [viewerOpen, setViewerOpen] = useState(false);
   const label = documentDisplayName(fileName);
   const openLabel = formatMessage(t("trips.documents.openDocument"), { name: label, index: index + 1, total });
 
-  const href = shareState === "gone" ? null : fileSrc(documentUrl);
-  const onIos = offline && href !== null && isIosDevice();
-  const opensShareSheet = onIos && isPdfDocumentUrl(documentUrl) && shareState !== "failed" && canSharePdf();
-  const opensViewer = onIos && !isPdfDocumentUrl(documentUrl) && documentUrlExtension(documentUrl) !== null;
+  const href = fileSrc(documentUrl);
+  const onIos = href !== null && isIos;
+  const isPdf = isPdfDocumentUrl(documentUrl);
+  const opensPdfViewer = onIos && isPdf && documentViewer !== null;
+  const opensViewer = onIos && !isPdf && documentUrlExtension(documentUrl) !== null;
+  const isButton = opensPdfViewer || opensViewer;
 
   const chip = (
     <Box
       {...(href === null
         ? { component: "span" }
-        : opensShareSheet || opensViewer
+        : isButton
           ? {
               component: "button",
               type: "button",
               "aria-label": openLabel,
-              onPointerDown: opensShareSheet ? () => void prepare() : undefined,
-              onClick: opensShareSheet ? () => void share() : () => setViewerOpen(true),
+              onClick: opensPdfViewer
+                ? () => documentViewer?.openPdf({ src: href, documentUrl, fileName, offline })
+                : () => setViewerOpen(true),
             }
           : {
               component: "a",
@@ -134,7 +144,7 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
           color: tokens.ink,
           textDecoration: "none",
           // Only a `<button>` has these of its own.
-          ...(opensShareSheet || opensViewer ? { border: "none", font: "inherit", cursor: "pointer" } : {}),
+          ...(isButton ? { border: "none", font: "inherit", cursor: "pointer" } : {}),
           maxWidth: "100%",
           "&:focus-visible": { outline: `2px solid ${tokens.ink}`, outlineOffset: "2px" },
         },
@@ -165,20 +175,11 @@ export default function DocChip({ documentUrl, fileName, index, total, aiChanged
       {aiChanged ? <AiBadge sx={{ padding: "1px 6px" }} /> : null}
     </Box>
   );
-  if (!onIos) return chip;
+  if (!opensViewer) return chip;
 
   return (
     <>
       {chip}
-      {opensShareSheet || shareState === "failed" ? (
-        <Typography
-          component="span"
-          role="status"
-          sx={{ fontSize: 11.5, color: tokens.inkSoft, "&:empty": { display: "none" } }}
-        >
-          {shareState === "tapAgain" || shareState === "failed" ? t("offline.tapAgain") : null}
-        </Typography>
-      ) : null}
       {opensViewer ? (
         <FullscreenPhotoViewer
           open={viewerOpen}

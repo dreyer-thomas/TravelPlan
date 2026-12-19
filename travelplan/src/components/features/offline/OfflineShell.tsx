@@ -18,6 +18,8 @@ import OfflineNotice from "@/components/features/offline/OfflineNotice";
 import { useAutomaticLiveSwitch } from "@/components/features/offline/useAutomaticLiveSwitch";
 import { useConnectionReturned } from "@/components/features/offline/useConnectionReturned";
 import { OfflineTripReadProvider } from "@/components/features/offline/TripReadProvider";
+import DocumentViewerProvider from "@/components/features/documents/DocumentViewerProvider";
+import DocumentViewer from "@/components/ui/DocumentViewer";
 import { useStoredFiles } from "@/components/features/offline/useStoredFiles";
 import { useTripCopies } from "@/components/features/offline/useTripCopies";
 import TripCostOverview from "@/components/features/trips/TripCostOverview";
@@ -277,17 +279,20 @@ export default function OfflineShell() {
   return (
     <I18nProvider key={language} initialLanguage={language}>
       <OfflineTripReadProvider copies={copies} files={files}>
-        <Box onClickCapture={handleLinkClick} sx={{ minHeight: "100vh" }}>
-          <OfflineNotice
-            asOf={tripCopy?.bundle.generatedAt ?? oldestDate(copies)}
-            returned={returned}
-            onRetry={tryAgain}
-            onLoadLive={loadLiveData}
-          />
-          <OfflineHeader />
-          <OfflinePage route={route} entries={entries} copies={copies} />
-          {entries.length > 0 && <DeleteOfflineData />}
-        </Box>
+        {/* Story 17.5: imported statically, because the worker stores only the scripts this page's HTML names. */}
+        <DocumentViewerProvider viewer={DocumentViewer}>
+          <Box onClickCapture={handleLinkClick} sx={{ minHeight: "100vh" }}>
+            <OfflineNotice
+              asOf={tripCopy?.bundle.generatedAt ?? oldestDate(copies)}
+              returned={returned}
+              onRetry={tryAgain}
+              onLoadLive={loadLiveData}
+            />
+            <OfflineHeader />
+            <OfflinePage route={route} entries={entries} copies={copies} />
+            {entries.length > 0 && <DeleteOfflineData />}
+          </Box>
+        </DocumentViewerProvider>
       </OfflineTripReadProvider>
     </I18nProvider>
   );

@@ -1,5 +1,9 @@
 # generated: 2026-03-01 13:08:00 CET
-# last_updated: 2026-12-19 (17-4-start-on-todays-day code-reviewed via bmad-code-review -> done: 5 patches applied (5 s limit on the trip read, Add trip/Import disabled while deciding, start spent if the list leaves mid-decision, midnight test pinned east of UTC, offline tests for unreadable copy / no list flash / StrictMode); DW-464 deferred; 5007 tests green; AC 9 iPhone check follows the deploy)
+# last_updated: 2026-12-19 (17-5-documents-open-in-the-app code-reviewed via bmad-code-review -> done: legacy pdf.js build (Tommy), 15 patches applied (lazy viewer loader without next/dynamic, evicted file says not saved offline, live fallback to the stored file, redraw on width change, per-page failure, share guard, close on navigation, abort, zoom anchor, side cap, guards, architecture), 4 dismissed; 5047 tests green; AC 11 iPhone/iPad check follows the deploy)
+# previously: 2026-12-19 (17-5-documents-open-in-the-app implemented via bmad-dev-story -> review: Task 0 passed on Tommy's iPhone (served from this Mac); pdfjs-dist 6.5.438 in-page worker, viewer live via next/dynamic and static in the shell (1.7 MB chunk named in /offline), DocChip buttons on iOS online and offline, useShareDocument replaced by shareFile; semver patch bump for audit; 5033 tests green; AC 11 iPhone/iPad check follows the deploy)
+# previously: 2026-12-19 (17-5-documents-open-in-the-app ready-for-dev -> in-progress via bmad-dev-story; Task 0 first)
+# previously: 2026-12-19 (17-5-documents-open-in-the-app backlog -> ready-for-dev via bmad-create-story, after Winston decided the PDF viewer in architecture.md: pdfjs-dist pinned, client only, iPhone/iPad only, next/dynamic live and static import in the shell, in-page worker (no worker file, worker unchanged), bytes not URL, canvas cap; starts with Task 0, the iPhone test, HALT for Tommy)
+# previously: 2026-12-19 (17-4-start-on-todays-day code-reviewed via bmad-code-review -> done: 5 patches applied (5 s limit on the trip read, Add trip/Import disabled while deciding, start spent if the list leaves mid-decision, midnight test pinned east of UTC, offline tests for unreadable copy / no list flash / StrictMode); DW-464 deferred; 5007 tests green; AC 9 iPhone check follows the deploy)
 # previously: 2026-12-19 (17-4-start-on-todays-day implemented via bmad-dev-story -> review: isAppStart (home-screen app, navigate, history 1, /trips or /, no copy parameter), StartOnToday hook + jump component (router live, pushState offline), list skeleton while deciding; 5001 tests green; AC 9 iPhone check follows the deploy)
 # previously: 2026-12-19 (17-4-start-on-todays-day created via bmad-create-story -> ready-for-dev: start detected in the page (home-screen app, fresh navigate, history.length 1, /trips or /), decision in TripsDashboard, live router.push / shell pushState; no manifest, worker or API change)
 # previously: 2026-12-19 (17-3-back-to-live-data-by-itself review -> done via bmad-code-review: expired-session switch accepted by Tommy; 3 patches applied (offline / -> /trips, probe state kept when unchanged, pause keeps-checking test); DW-462, DW-463 deferred; 4951 tests green; AC 8 iPhone check follows the deploy)
@@ -463,5 +467,5 @@ development_status:
   17-2-tickets-and-photos-offline-too: done
   17-3-back-to-live-data-by-itself: done
   17-4-start-on-todays-day: done
-  17-5-documents-open-in-the-app: backlog
+  17-5-documents-open-in-the-app: done
   epic-17-retrospective: optional

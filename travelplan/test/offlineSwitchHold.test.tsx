@@ -1,17 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Dialog, Menu, MenuItem } from "@mui/material";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import FullscreenPhotoViewer from "@/components/ui/FullscreenPhotoViewer";
-import { useShareDocument } from "@/components/features/offline/useShareDocument";
+import { shareFile } from "@/lib/browser/shareFile";
 import { holdAutomaticSwitch, isAutomaticSwitchHeld } from "@/lib/offline/switchHold";
 import { Providers } from "./helpers/renderWithProviders";
 
 /** Story 17.3 (AC 3). What holds the automatic switch to the live page. */
-
-const { readStoredFile } = vi.hoisted(() => ({ readStoredFile: vi.fn() }));
-vi.mock("@/lib/offline/fileStore", () => ({ readStoredFile }));
 
 afterEach(() => {
   cleanup();
@@ -81,13 +78,13 @@ describe("the hold", () => {
   });
 });
 
-describe("the share sheet", () => {
+describe("the share sheet (Story 17.5: shared from the document viewer)", () => {
   const heldDuringShare: boolean[] = [];
   let outcome: () => Promise<void>;
+  const file = new File(["%PDF-"], "Ticket.pdf", { type: "application/pdf" });
 
   beforeEach(() => {
     heldDuringShare.length = 0;
-    readStoredFile.mockReset().mockImplementation(async () => new Response("%PDF-"));
     Object.defineProperty(window.navigator, "share", {
       configurable: true,
       value: () => {
@@ -98,39 +95,27 @@ describe("the share sheet", () => {
   });
 
   it.each([
-    ["opened", () => Promise.resolve()],
-    ["closed by the user", () => Promise.reject(new DOMException("x", "AbortError"))],
-    ["refused for a fresh tap", () => Promise.reject(new DOMException("x", "NotAllowedError"))],
-    ["refused for the file", () => Promise.reject(new DOMException("x", "DataError"))],
-    ["failed oddly", () => Promise.reject(new Error("x"))],
-  ])("holds while it is open and releases when it was %s", async (_name, result) => {
+    ["opened", () => Promise.resolve(), "shared"],
+    ["closed by the user", () => Promise.reject(new DOMException("x", "AbortError")), "closed"],
+    ["refused for a fresh tap", () => Promise.reject(new DOMException("x", "NotAllowedError")), "tapAgain"],
+    ["refused for the file", () => Promise.reject(new DOMException("x", "DataError")), "failed"],
+    ["failed oddly", () => Promise.reject(new Error("x")), "failed"],
+  ])("holds while it is open and releases when it was %s", async (_name, result, expected) => {
     outcome = result;
-    const { result: hook } = renderHook(() => useShareDocument("/uploads/trips/trip-1/t.pdf", "Ticket", null));
     expect(isAutomaticSwitchHeld()).toBe(false);
-    await act(() => hook.current.share());
+    await expect(shareFile(file)).resolves.toBe(expected);
     expect(heldDuringShare).toEqual([true]);
-    expect(isAutomaticSwitchHeld()).toBe(false);
-  });
-
-  it("holds nothing when there is no file to share", async () => {
-    readStoredFile.mockResolvedValue(null);
-    outcome = () => Promise.resolve();
-    const { result: hook } = renderHook(() => useShareDocument("/uploads/trips/trip-1/t.pdf", "Ticket", null));
-    await act(() => hook.current.share());
-    expect(heldDuringShare).toEqual([]);
     expect(isAutomaticSwitchHeld()).toBe(false);
   });
 
   it("holds until the sheet is closed", async () => {
     let close: () => void = () => undefined;
     outcome = () => new Promise((resolve) => (close = resolve));
-    const { result: hook } = renderHook(() => useShareDocument("/uploads/trips/trip-1/t.pdf", "Ticket", null));
-    let sharing: Promise<void> = Promise.resolve();
-    act(() => void (sharing = hook.current.share()));
+    const sharing = shareFile(file);
     await waitFor(() => expect(heldDuringShare).toEqual([true]));
     expect(isAutomaticSwitchHeld()).toBe(true);
     close();
-    await act(() => sharing);
+    await sharing;
     expect(isAutomaticSwitchHeld()).toBe(false);
   });
 });

@@ -76,6 +76,57 @@ describe("lazily loaded code", () => {
   });
 });
 
+/** Every source file under `src/`, with its text. */
+const sourceFiles = (dir = SRC): [string, string][] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(full);
+    return /\.(ts|tsx|js|mjs)$/.test(entry.name) ? [[full, readFileSync(full, "utf8")] as [string, string]] : [];
+  });
+
+describe("the document viewer (Story 17.5)", () => {
+  const viewer = path.join(SRC, "components/ui/DocumentViewer.tsx");
+  const pdfDocument = path.join(SRC, "lib/pdf/pdfDocument.ts");
+
+  it("is part of the offline page's own scripts, with pdf.js, so it works in airplane mode", () => {
+    const modules = reachableFrom(path.join(SRC, "components/features/offline/OfflineShell.tsx"));
+    expect(modules.has(viewer)).toBe(true);
+    expect(modules.has(pdfDocument)).toBe(true);
+  });
+
+  it("is not part of the live pages' scripts: they load it on the first tap", () => {
+    const loader = path.join(SRC, "components/features/documents/LiveDocumentViewerProvider.tsx");
+    // Loaded with `import()`, not `next/dynamic`, so a failed load cannot take the page down.
+    expect(readFileSync(loader, "utf8")).toMatch(/import\("@\/components\/ui\/DocumentViewer"\)/);
+    const live = reachableFrom(path.join(SRC, "app/(routes)/layout.tsx"));
+    expect(live.has(path.join(SRC, "components/features/documents/LiveDocumentViewerProvider.tsx"))).toBe(true);
+    expect(live.has(viewer)).toBe(false);
+    expect(live.has(pdfDocument)).toBe(false);
+  });
+
+  it("is never brought in by the document chip", () => {
+    const chip = reachableFrom(path.join(SRC, "components/ui/DocChip.tsx"));
+    expect(chip.has(viewer)).toBe(false);
+    expect(chip.has(pdfDocument)).toBe(false);
+  });
+
+  it("imports pdf.js in one module only", () => {
+    const importers = sourceFiles()
+      // Static, side-effect, lazy and `require` imports, in any quotes.
+      .filter(([, source]) => /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]pdfjs-dist/.test(source))
+      .map(([file]) => path.relative(SRC, file));
+    expect(importers).toEqual(["lib/pdf/pdfDocument.ts"]);
+  });
+
+  it("gives pdf.js no worker file to load: its worker runs in the page", () => {
+    const source = readFileSync(pdfDocument, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    // The legacy build (Tommy, code review 2026-12-19): it runs on older iOS versions too.
+    expect(source).toMatch(/^import "pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs";$/m);
+    expect(source).toMatch(/from "pdfjs-dist\/legacy\/build\/pdf\.mjs";$/m);
+    expect(source).not.toMatch(/workerSrc|new Worker|import\.meta\.url/);
+  });
+});
+
 describe("the home-screen app", () => {
   it("opens the trips without browser bars", () => {
     expect(manifest()).toMatchObject({ id: "/trips", start_url: "/trips", scope: "/", display: "standalone", name: "TravelPlan" });

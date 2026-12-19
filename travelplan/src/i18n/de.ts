@@ -1043,6 +1043,17 @@ const de: Dictionary = {
   // per Screenreader zwei identische Links an, genau der Mangel, den das Review zu Story 5.11 an zwei
   // Comboboxen fand. Sichtbar bleibt der bloße Name; diese Zeile ist es, die `aria-label` darüberlegt.
   "trips.documents.openDocument": "{name} öffnen ({index} von {total})",
+  // Story 17.5: die Dokumentanzeige auf iPhone und iPad.
+  "documents.viewer.label": "Dokument {name}",
+  "documents.viewer.loading": "Dokument wird geladen …",
+  "documents.viewer.share": "Teilen",
+  "documents.viewer.loadFailed": "Das Dokument konnte nicht geladen werden.",
+  "documents.viewer.cannotShow": "Dieses Dokument kann hier nicht angezeigt werden.",
+  "documents.viewer.page": "Seite {index} von {total}",
+  "documents.viewer.pageFailed": "Diese Seite kann nicht angezeigt werden.",
+  "documents.viewer.notStored": "Dieses Dokument ist nicht mehr offline gespeichert.",
+  "documents.viewer.tapAgain": "Zum Teilen noch einmal tippen",
+  "documents.viewer.shareFailed": "Dieses Dokument kann hier nicht geteilt werden.",
   // Der einzige zugängliche Name des „+N“-Elements, wird vorgelesen statt gelesen. Deshalb die im
   // Projekt übliche Singular-Zwillingszeile statt eines ausgeschriebenen „(e)“, das ein Screenreader
   // mitbuchstabieren würde. `formatMessage` kennt keine Pluralformen — siehe
